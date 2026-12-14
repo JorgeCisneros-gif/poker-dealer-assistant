@@ -65,6 +65,12 @@ public class HandSetupService {
 
         table.validateReadyToStart();
 
+        if (blindStructure.hasAnte()) {
+            throw new UnsupportedOperationException(
+                    "Ante is not supported yet"
+            );
+        }
+
         TablePositionCalculator.Positions positions =
                 positionCalculator.calculate(table);
 
