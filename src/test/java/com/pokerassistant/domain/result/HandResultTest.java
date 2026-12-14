@@ -29,6 +29,7 @@ class HandResultTest {
 
     @Test
     void shouldDetermineSingleWinner() {
+
         Pot pot = new Pot(
                 1,
                 200,
@@ -53,18 +54,10 @@ class HandResultTest {
                 )
         );
 
-        List<Card> communityCards = List.of(
-                card(Rank.TWO, Suit.HEARTS),
-                card(Rank.THREE, Suit.DIAMONDS),
-                card(Rank.SEVEN, Suit.CLUBS),
-                card(Rank.NINE, Suit.SPADES),
-                card(Rank.JACK, Suit.HEARTS)
-        );
-
         HandResult result = HandResult.resolve(
                 calculation,
                 holeCards,
-                communityCards,
+                communityCards(),
                 1,
                 handEvaluator
         );
@@ -74,10 +67,16 @@ class HandResultTest {
                 .doesNotContainKey(2);
 
         assertThat(result.getTotalDistributed()).isEqualTo(200);
+
+        assertThat(result.getWinnerSeatNumbers())
+                .containsExactly(1);
+
+        assertThat(result.getRefunds()).isEmpty();
     }
 
     @Test
     void shouldSplitPotWhenPlayersTie() {
+
         Pot pot = new Pot(
                 1,
                 101,
@@ -126,7 +125,108 @@ class HandResultTest {
     }
 
     @Test
+    void shouldIncludeUncalledContributionRefunds() {
+
+        Pot pot = new Pot(
+                1,
+                300,
+                Set.of(1, 2, 3),
+                Set.of(1, 2)
+        );
+
+        PotManager.PotCalculation calculation =
+                new PotManager.PotCalculation(
+                        List.of(pot),
+                        Map.of(3, 50L)
+                );
+
+        Map<Integer, List<Card>> holeCards = Map.of(
+                1, List.of(
+                        card(Rank.ACE, Suit.SPADES),
+                        card(Rank.ACE, Suit.CLUBS)
+                ),
+                2, List.of(
+                        card(Rank.KING, Suit.SPADES),
+                        card(Rank.KING, Suit.CLUBS)
+                )
+        );
+
+        HandResult result = HandResult.resolve(
+                calculation,
+                holeCards,
+                communityCards(),
+                1,
+                handEvaluator
+        );
+
+        assertThat(result.getAwards()).hasSize(1);
+
+        assertThat(result.getAwards().get(0).potAmount())
+                .isEqualTo(300);
+
+        assertThat(result.getPayouts())
+                .containsEntry(1, 300L)
+                .containsEntry(3, 50L);
+
+        assertThat(result.getRefunds())
+                .containsEntry(3, 50L);
+
+        assertThat(result.getTotalDistributed())
+                .isEqualTo(350);
+
+        assertThat(result.getWinnerSeatNumbers())
+                .containsExactly(1)
+                .doesNotContain(3);
+    }
+
+    @Test
+    void shouldAccumulateRefundAndPotWinningForSamePlayer() {
+
+        Pot pot = new Pot(
+                1,
+                200,
+                Set.of(1, 2),
+                Set.of(1, 2)
+        );
+
+        PotManager.PotCalculation calculation =
+                new PotManager.PotCalculation(
+                        List.of(pot),
+                        Map.of(1, 25L)
+                );
+
+        Map<Integer, List<Card>> holeCards = Map.of(
+                1, List.of(
+                        card(Rank.ACE, Suit.SPADES),
+                        card(Rank.ACE, Suit.CLUBS)
+                ),
+                2, List.of(
+                        card(Rank.KING, Suit.SPADES),
+                        card(Rank.KING, Suit.CLUBS)
+                )
+        );
+
+        HandResult result = HandResult.resolve(
+                calculation,
+                holeCards,
+                communityCards(),
+                1,
+                handEvaluator
+        );
+
+        assertThat(result.getPayouts())
+                .containsEntry(1, 225L);
+
+        assertThat(result.getRefunds())
+                .containsEntry(1, 25L);
+
+        assertThat(result.getTotalDistributed())
+                .isEqualTo(225);
+    }
+
+    @Test
     void shouldRejectMissingHoleCards() {
+
         Pot pot = new Pot(
                 1,
                 200,
@@ -147,19 +247,11 @@ class HandResultTest {
                 )
         );
 
-        List<Card> communityCards = List.of(
-                card(Rank.TWO, Suit.HEARTS),
-                card(Rank.THREE, Suit.DIAMONDS),
-                card(Rank.SEVEN, Suit.CLUBS),
-                card(Rank.NINE, Suit.SPADES),
-                card(Rank.JACK, Suit.HEARTS)
-        );
-
         assertThatThrownBy(() ->
                 HandResult.resolve(
                         calculation,
                         holeCards,
-                        communityCards,
+                        communityCards(),
                         1,
                         handEvaluator
                 )
@@ -168,6 +260,7 @@ class HandResultTest {
 
     @Test
     void shouldRejectInvalidCommunityCardCount() {
+
         Pot pot = new Pot(
                 1,
                 200,
@@ -188,7 +281,7 @@ class HandResultTest {
                 )
         );
 
-        List<Card> communityCards = List.of(
+        List<Card> invalidCommunityCards = List.of(
                 card(Rank.TWO, Suit.HEARTS),
                 card(Rank.THREE, Suit.DIAMONDS),
                 card(Rank.SEVEN, Suit.CLUBS)
@@ -198,11 +291,21 @@ class HandResultTest {
                 HandResult.resolve(
                         calculation,
                         holeCards,
-                        communityCards,
+                        invalidCommunityCards,
                         1,
                         handEvaluator
                 )
         ).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private List<Card> communityCards() {
+        return List.of(
+                card(Rank.TWO, Suit.HEARTS),
+                card(Rank.THREE, Suit.DIAMONDS),
+                card(Rank.SEVEN, Suit.CLUBS),
+                card(Rank.NINE, Suit.SPADES),
+                card(Rank.JACK, Suit.HEARTS)
+        );
     }
 
     private Card card(Rank rank, Suit suit) {

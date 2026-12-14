@@ -7,6 +7,7 @@ import com.pokerassistant.domain.betting.BlindStructure;
 import com.pokerassistant.domain.player.Player;
 import com.pokerassistant.domain.player.PlayerParticipation;
 import com.pokerassistant.domain.table.PokerTable;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -57,10 +58,8 @@ class BettingStreetManagerTest {
 
     @Test
     void shouldCaptureNewBettingContributions() {
-        PlayerParticipation firstPlayer = findParticipant(1);
-
         manager.applyAction(
-                firstPlayer,
+                findParticipant(1),
                 BettingAction.CALL,
                 0
         );
@@ -101,23 +100,7 @@ class BettingStreetManagerTest {
 
     @Test
     void shouldStartNextStreetWithPreviousPotAsInitialPot() {
-        manager.applyAction(
-                findParticipant(1),
-                BettingAction.CALL,
-                0
-        );
-
-        manager.applyAction(
-                findParticipant(2),
-                BettingAction.CALL,
-                0
-        );
-
-        manager.applyAction(
-                findParticipant(3),
-                BettingAction.CHECK,
-                0
-        );
+        completeCurrentRound();
 
         BettingRound nextRound = manager.startNextStreet();
 
@@ -128,28 +111,34 @@ class BettingStreetManagerTest {
 
     @Test
     void shouldStartPostFlopWithFirstActivePlayerAfterButton() {
-        manager.applyAction(
-                findParticipant(1),
-                BettingAction.CALL,
-                0
-        );
-
-        manager.applyAction(
-                findParticipant(2),
-                BettingAction.CALL,
-                0
-        );
-
-        manager.applyAction(
-                findParticipant(3),
-                BettingAction.CHECK,
-                0
-        );
+        completeCurrentRound();
 
         BettingRound nextRound = manager.startNextStreet();
 
         assertThat(nextRound.getCurrentPlayer().getSeatNumber())
                 .isEqualTo(2);
+    }
+
+    @Test
+    void shouldDetectPlayersAvailableForNextBettingRound() {
+        assertThat(manager.hasEnoughPlayersToContinueBetting())
+                .isTrue();
+    }
+
+    @Test
+    void shouldRejectNextStreetWhenOnlyOnePlayerCanAct() {
+
+        completeCurrentRound();
+
+        findParticipant(2).goAllIn();
+        findParticipant(3).goAllIn();
+
+        assertThat(manager.hasEnoughPlayersToContinueBetting())
+                .isFalse();
+
+        assertThatThrownBy(manager::startNextStreet)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Not enough players");
     }
 
     @Test
@@ -163,6 +152,26 @@ class BettingStreetManagerTest {
                         null
                 )
         ).isInstanceOf(NullPointerException.class);
+    }
+
+    private void completeCurrentRound() {
+        manager.applyAction(
+                findParticipant(1),
+                BettingAction.CALL,
+                0
+        );
+
+        manager.applyAction(
+                findParticipant(2),
+                BettingAction.CALL,
+                0
+        );
+
+        manager.applyAction(
+                findParticipant(3),
+                BettingAction.CHECK,
+                0
+        );
     }
 
     private PlayerParticipation findParticipant(int seatNumber) {

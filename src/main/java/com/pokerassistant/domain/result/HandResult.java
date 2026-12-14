@@ -46,14 +46,25 @@ public class HandResult {
     }
 
     private final List<PotAward> awards;
+
+    /**
+     * Total payouts including pot winnings and refunds.
+     */
     private final Map<Integer, Long> payouts;
+
+    /**
+     * Uncalled contributions returned to players.
+     */
+    private final Map<Integer, Long> refunds;
 
     private HandResult(
             List<PotAward> awards,
-            Map<Integer, Long> payouts
+            Map<Integer, Long> payouts,
+            Map<Integer, Long> refunds
     ) {
         this.awards = List.copyOf(awards);
         this.payouts = Map.copyOf(payouts);
+        this.refunds = Map.copyOf(refunds);
     }
 
     public static HandResult resolve(
@@ -105,6 +116,7 @@ public class HandResult {
         }
 
         List<PotAward> awards = new ArrayList<>();
+
         Map<Integer, Long> totalPayouts = new HashMap<>();
 
         for (Pot pot : pots) {
@@ -157,11 +169,6 @@ public class HandResult {
                 );
             }
 
-            /*
-             * Use a final reference for the lambda expression.
-             * bestHand is reassigned during hand evaluation,
-             * so it cannot be used directly inside the lambda.
-             */
             HandValue winningHand = bestHand;
 
             List<Integer> winners = evaluatedHands.entrySet()
@@ -197,9 +204,49 @@ public class HandResult {
             );
         }
 
+        /*
+         * Refund uncalled contributions.
+         *
+         * Refunds are added to total payouts but are not considered
+         * winnings or PotAwards.
+         */
+        Map<Integer, Long> refunds = new LinkedHashMap<>();
+
+        for (Map.Entry<Integer, Long> entry
+                : potCalculation.refunds().entrySet()) {
+
+            int seatNumber = entry.getKey();
+            long amount = entry.getValue();
+
+            if (seatNumber <= 0) {
+                throw new IllegalArgumentException(
+                        "Refund seat number must be greater than zero"
+                );
+            }
+
+            if (amount == 0) {
+                continue;
+            }
+
+            if (amount < 0) {
+                throw new IllegalArgumentException(
+                        "Refund amount cannot be negative"
+                );
+            }
+
+            refunds.put(seatNumber, amount);
+
+            totalPayouts.merge(
+                    seatNumber,
+                    amount,
+                    Math::addExact
+            );
+        }
+
         return new HandResult(
                 awards,
-                totalPayouts
+                totalPayouts,
+                refunds
         );
     }
 
@@ -221,13 +268,6 @@ public class HandResult {
             );
         }
 
-        int winnerCount = winners.size();
-
-        long share = potAmount / winnerCount;
-        long remainder = potAmount % winnerCount;
-
-        Map<Integer, Long> payouts = new LinkedHashMap<>();
-
         List<Integer> clockwiseWinners = winners.stream()
                 .distinct()
                 .sorted(Comparator.comparingInt(seatNumber ->
@@ -237,6 +277,13 @@ public class HandResult {
                         )
                 ))
                 .toList();
+
+        int winnerCount = clockwiseWinners.size();
+
+        long share = potAmount / winnerCount;
+        long remainder = potAmount % winnerCount;
+
+        Map<Integer, Long> payouts = new LinkedHashMap<>();
 
         for (Integer seatNumber : clockwiseWinners) {
 
@@ -276,20 +323,33 @@ public class HandResult {
         return awards;
     }
 
+    /**
+     * Returns total payments including pot winnings and refunds.
+     */
     public Map<Integer, Long> getPayouts() {
         return payouts;
+    }
+
+    public Map<Integer, Long> getRefunds() {
+        return refunds;
     }
 
     public long getTotalDistributed() {
         return payouts.values()
                 .stream()
                 .mapToLong(Long::longValue)
-                .sum();
+                .reduce(0L, Math::addExact);
     }
 
+    /**
+     * Only actual pot winners are returned.
+     * Players receiving refunds are not considered winners.
+     */
     public Set<Integer> getWinnerSeatNumbers() {
-        return payouts.keySet()
-                .stream()
+        return awards.stream()
+                .flatMap(award ->
+                        award.winnerSeatNumbers().stream()
+                )
                 .collect(Collectors.toUnmodifiableSet());
     }
 }

@@ -182,6 +182,55 @@ class HandProgressionServiceTest {
         );
     }
 
+    @Test
+    void shouldContinueDealingCommunityCardsWhenAllPlayersAreAllIn() {
+
+        Game game = createGame();
+
+        PlayerParticipation first = game.getParticipants().get(0);
+        PlayerParticipation second = game.getParticipants().get(1);
+
+        first.goAllIn();
+        second.goAllIn();
+
+        BettingRound round = createCompletedRound();
+
+        Game.Stage flopStage = service.advance(
+                game,
+                round,
+                flopCards()
+        );
+
+        assertThat(flopStage).isEqualTo(Game.Stage.FLOP);
+
+        Game.Stage turnStage = service.advance(
+                game,
+                round,
+                List.of(card(Rank.TEN, Suit.HEARTS))
+        );
+
+        assertThat(turnStage).isEqualTo(Game.Stage.TURN);
+
+        Game.Stage riverStage = service.advance(
+                game,
+                round,
+                List.of(card(Rank.TWO, Suit.CLUBS))
+        );
+
+        assertThat(riverStage).isEqualTo(Game.Stage.RIVER);
+
+        Game.Stage showdownStage = service.advance(
+                game,
+                round,
+                List.of()
+        );
+
+        assertThat(showdownStage).isEqualTo(Game.Stage.SHOWDOWN);
+
+        assertThat(game.getCommunityCards()).hasSize(5);
+    }
+
+
     private void completePreFlop(
             HandSetupService.HandSetup setup
     ) {

@@ -19,6 +19,7 @@ public class BettingStreetManager {
     private final BettingRound.BettingStructure bettingStructure;
     private final long minimumBet;
     private final int dealerButtonSeatNumber;
+    private final int tableCapacity;
 
     private final HandContributionTracker contributionTracker;
 
@@ -52,9 +53,10 @@ public class BettingStreetManager {
         }
 
         this.minimumBet = minimumBet;
-        this.participants = handSetup.participants();
+        this.participants = List.copyOf(handSetup.participants());
         this.dealerButtonSeatNumber =
                 handSetup.positions().dealerButtonSeatNumber();
+        this.tableCapacity = table.getCapacity();
 
         this.seatsByNumber = new HashMap<>();
 
@@ -64,6 +66,14 @@ public class BettingStreetManager {
             if (!seat.isOccupied()) {
                 throw new IllegalArgumentException(
                         "Participant seat is not occupied"
+                );
+            }
+
+            if (!seat.getPlayer().getId().equals(
+                    participant.getPlayer().getId()
+            )) {
+                throw new IllegalArgumentException(
+                        "Seat player does not match participant"
                 );
             }
 
@@ -104,10 +114,41 @@ public class BettingStreetManager {
         return contributionTracker.getTotalContributions();
     }
 
+    /**
+     * Indicates whether at least two players can still participate
+     * in betting during the next street.
+     *
+     * ALL_IN players remain in the hand but cannot perform actions.
+     */
+    public boolean hasEnoughPlayersToContinueBetting() {
+        return participants.stream()
+                .filter(PlayerParticipation::isActive)
+                .filter(participant ->
+                        seatsByNumber.get(
+                                participant.getSeatNumber()
+                        ).getStack() > 0
+                )
+                .count() >= 2;
+    }
+
+    /**
+     * Starts the next betting street.
+     *
+     * A new betting round is not created when fewer than two
+     * players have chips available to act.
+     */
     public BettingRound startNextStreet() {
         if (!currentRound.isComplete()) {
             throw new IllegalStateException(
                     "Current betting round is not complete"
+            );
+        }
+
+        if (!hasEnoughPlayersToContinueBetting()) {
+            throw new IllegalStateException(
+                    "Not enough players can act in the next street. "
+                            + "Continue dealing community cards "
+                            + "without starting another betting round."
             );
         }
 
@@ -139,7 +180,6 @@ public class BettingStreetManager {
                 : currentContributions.entrySet()) {
 
             int seatNumber = entry.getKey();
-
             long currentAmount = entry.getValue();
 
             long previousAmount = lastCapturedContributions.getOrDefault(
@@ -169,15 +209,12 @@ public class BettingStreetManager {
     }
 
     private int findFirstPostFlopPlayer() {
-        int capacity = seatsByNumber.keySet()
-                .stream()
-                .mapToInt(Integer::intValue)
-                .max()
-                .orElseThrow();
 
-        for (int offset = 1; offset <= capacity; offset++) {
+        for (int offset = 1; offset <= tableCapacity; offset++) {
+
             int seatNumber =
-                    ((dealerButtonSeatNumber - 1 + offset) % capacity) + 1;
+                    ((dealerButtonSeatNumber - 1 + offset)
+                            % tableCapacity) + 1;
 
             PlayerParticipation participant = findParticipant(seatNumber);
 
