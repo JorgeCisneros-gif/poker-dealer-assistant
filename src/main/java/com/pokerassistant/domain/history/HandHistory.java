@@ -35,6 +35,50 @@ public class HandHistory {
         this.lastSequence = 0;
     }
 
+    public static HandHistory reconstitute(
+            UUID gameId,
+            long handNumber,
+            List<HandEvent> events
+    ) {
+        Objects.requireNonNull(events, "Events cannot be null");
+
+        HandHistory history = new HandHistory(gameId, handNumber);
+
+        long expectedSequence = 1;
+
+        for (HandEvent event : events) {
+            Objects.requireNonNull(event, "Event cannot be null");
+
+            if (!event.gameId().equals(gameId)) {
+                throw new IllegalArgumentException(
+                        "Event belongs to a different game"
+                );
+            }
+
+            if (event.handNumber() != handNumber) {
+                throw new IllegalArgumentException(
+                        "Event belongs to a different hand"
+                );
+            }
+
+            if (event.sequence() != expectedSequence) {
+                throw new IllegalArgumentException(
+                        "Invalid event sequence. Expected: "
+                                + expectedSequence
+                                + ", received: "
+                                + event.sequence()
+                );
+            }
+
+            history.events.add(event);
+            history.lastSequence = event.sequence();
+            expectedSequence++;
+        }
+
+        return history;
+    }
+
+
     public HandEvent append(
             Instant occurredAt,
             HandEventType type,
