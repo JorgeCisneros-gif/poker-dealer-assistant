@@ -1,3 +1,4 @@
+
 package com.pokerassistant.domain.history;
 
 import com.pokerassistant.domain.card.Card;
@@ -78,7 +79,6 @@ public class HandHistory {
         return history;
     }
 
-
     public HandEvent append(
             Instant occurredAt,
             HandEventType type,
@@ -89,11 +89,13 @@ public class HandHistory {
             List<Card> cards,
             Map<String, String> details
     ) {
+        long nextSequence = Math.addExact(lastSequence, 1);
+
         HandEvent event = new HandEvent(
                 UUID.randomUUID(),
                 gameId,
                 handNumber,
-                ++lastSequence,
+                nextSequence,
                 occurredAt,
                 type,
                 stage,
@@ -105,6 +107,7 @@ public class HandHistory {
         );
 
         events.add(event);
+        lastSequence = nextSequence;
 
         return event;
     }
