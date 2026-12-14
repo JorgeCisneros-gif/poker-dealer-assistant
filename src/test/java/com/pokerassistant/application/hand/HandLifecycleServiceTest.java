@@ -126,4 +126,82 @@ class HandLifecycleServiceTest {
 
         return table;
     }
+    @Test
+    void shouldValidateHandIntegrityBeforeShowdownResolution() {
+        HandIntegrityValidator validator =
+                new HandIntegrityValidator() {
+                    @Override
+                    public void validateForShowdown(
+                            Game game,
+                            java.util.Map<Integer, Long> contributions,
+                            com.pokerassistant.domain.pot.PotManager.PotCalculation calculation
+                    ) {
+                        throw new IllegalStateException(
+                                "Integrity validation invoked"
+                        );
+                    }
+                };
+
+        HandLifecycleService serviceWithValidator =
+                new HandLifecycleService(
+                        new HandSetupService(),
+                        new HandProgressionService(),
+                        new HandRunoutService(),
+                        new ShowdownService(),
+                        new HandSettlementService(),
+                        new com.pokerassistant.domain.pot.PotManager(),
+                        new FoldSettlementService(),
+                        validator
+                );
+
+        PokerTable table = createTable();
+
+        HandLifecycleService.HandSession session =
+                serviceWithValidator.startHand(
+                        1,
+                        table,
+                        new BlindStructure(5, 10, 0),
+                        BettingRound.BettingStructure.NO_LIMIT,
+                        10
+                );
+
+        session.game().dealFlop(
+                new com.pokerassistant.domain.card.Card(
+                        com.pokerassistant.domain.card.Rank.TWO,
+                        com.pokerassistant.domain.card.Suit.HEARTS
+                ),
+                new com.pokerassistant.domain.card.Card(
+                        com.pokerassistant.domain.card.Rank.THREE,
+                        com.pokerassistant.domain.card.Suit.DIAMONDS
+                ),
+                new com.pokerassistant.domain.card.Card(
+                        com.pokerassistant.domain.card.Rank.FOUR,
+                        com.pokerassistant.domain.card.Suit.CLUBS
+                )
+        );
+
+        session.game().dealTurn(
+                new com.pokerassistant.domain.card.Card(
+                        com.pokerassistant.domain.card.Rank.FIVE,
+                        com.pokerassistant.domain.card.Suit.SPADES
+                )
+        );
+
+        session.game().dealRiver(
+                new com.pokerassistant.domain.card.Card(
+                        com.pokerassistant.domain.card.Rank.SIX,
+                        com.pokerassistant.domain.card.Suit.HEARTS
+                )
+        );
+
+        session.game().beginShowdown();
+
+        assertThatThrownBy(() ->
+                serviceWithValidator.resolveAndSettle(
+                        session,
+                        java.util.Map.of()
+                )
+        ).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Integrity validation invoked");
+    }
 }

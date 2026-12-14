@@ -26,6 +26,7 @@ public class HandLifecycleService {
     private final HandSettlementService settlementService;
     private final PotManager potManager;
     private final FoldSettlementService foldSettlementService;
+    private final HandIntegrityValidator integrityValidator;
 
     public HandLifecycleService() {
         this(
@@ -35,7 +36,8 @@ public class HandLifecycleService {
                 new ShowdownService(),
                 new HandSettlementService(),
                 new PotManager(),
-                new FoldSettlementService()
+                new FoldSettlementService(),
+                new HandIntegrityValidator()
         );
     }
 
@@ -54,7 +56,8 @@ public class HandLifecycleService {
                 showdownService,
                 settlementService,
                 potManager,
-                new FoldSettlementService()
+                new FoldSettlementService(),
+                new HandIntegrityValidator()
         );
     }
 
@@ -67,14 +70,36 @@ public class HandLifecycleService {
             PotManager potManager,
             FoldSettlementService foldSettlementService
     ) {
+        this(
+                handSetupService,
+                progressionService,
+                runoutService,
+                showdownService,
+                settlementService,
+                potManager,
+                foldSettlementService,
+                new HandIntegrityValidator()
+        );
+    }
+
+    public HandLifecycleService(
+            HandSetupService handSetupService,
+            HandProgressionService progressionService,
+            HandRunoutService runoutService,
+            ShowdownService showdownService,
+            HandSettlementService settlementService,
+            PotManager potManager,
+            FoldSettlementService foldSettlementService,
+            HandIntegrityValidator integrityValidator
+    ) {
         this.handSetupService = Objects.requireNonNull(handSetupService);
         this.progressionService = Objects.requireNonNull(progressionService);
         this.runoutService = Objects.requireNonNull(runoutService);
         this.showdownService = Objects.requireNonNull(showdownService);
         this.settlementService = Objects.requireNonNull(settlementService);
         this.potManager = Objects.requireNonNull(potManager);
-        this.foldSettlementService =
-                Objects.requireNonNull(foldSettlementService);
+        this.foldSettlementService = Objects.requireNonNull(foldSettlementService);
+        this.integrityValidator = Objects.requireNonNull(integrityValidator);
     }
 
     public record HandSession(
@@ -179,7 +204,6 @@ public class HandLifecycleService {
                 .filter(participant -> !participant.hasFolded())
                 .count();
 
-        // A hand with only one remaining player ends by fold.
         if (remainingPlayers == 1) {
             return progressionService.advance(
                     session.game(),
@@ -204,7 +228,6 @@ public class HandLifecycleService {
             return stage;
         }
 
-        // All remaining community cards are entered manually.
         return runoutService.completeRunout(
                 session.game(),
                 session.currentBettingRound(),
@@ -224,11 +247,21 @@ public class HandLifecycleService {
             );
         }
 
+        Map<Integer, Long> contributions =
+                session.contributionTracker().getContributions();
+
         PotManager.PotCalculation potCalculation =
                 potManager.calculatePots(
-                        session.contributionTracker().getContributions(),
+                        contributions,
                         session.participants()
                 );
+
+        // Validate the hand before evaluating cards or distributing chips.
+        integrityValidator.validateForShowdown(
+                session.game(),
+                contributions,
+                potCalculation
+        );
 
         HandResult result = showdownService.resolve(
                 session.game(),
@@ -261,11 +294,21 @@ public class HandLifecycleService {
             );
         }
 
+        Map<Integer, Long> contributions =
+                session.contributionTracker().getContributions();
+
         PotManager.PotCalculation potCalculation =
                 potManager.calculatePots(
-                        session.contributionTracker().getContributions(),
+                        contributions,
                         session.participants()
                 );
+
+        // Validate the hand before paying the remaining player.
+        integrityValidator.validateForFold(
+                session.game(),
+                contributions,
+                potCalculation
+        );
 
         HandResult result = foldSettlementService.resolve(
                 session.game(),
