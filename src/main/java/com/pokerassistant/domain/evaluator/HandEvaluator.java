@@ -2,7 +2,6 @@
 package com.pokerassistant.domain.evaluator;
 
 import com.pokerassistant.domain.card.Card;
-import com.pokerassistant.domain.card.Rank;
 import com.pokerassistant.domain.card.Suit;
 
 import java.util.ArrayList;
@@ -12,14 +11,60 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 public class HandEvaluator {
 
-    public HandValue evaluate(List<Card> cards) {
+    private static final int REQUIRED_CARDS = 5;
 
+    public HandValue evaluate(List<Card> cards) {
         validateCards(cards);
+
+        if (cards.size() == REQUIRED_CARDS) {
+            return evaluateFive(cards);
+        }
+
+        HandValue bestHand = null;
+
+        int size = cards.size();
+
+        // Enumerate every possible five-card combination.
+        for (int a = 0; a < size - 4; a++) {
+            for (int b = a + 1; b < size - 3; b++) {
+                for (int c = b + 1; c < size - 2; c++) {
+                    for (int d = c + 1; d < size - 1; d++) {
+                        for (int e = d + 1; e < size; e++) {
+
+                            List<Card> combination = List.of(
+                                    cards.get(a),
+                                    cards.get(b),
+                                    cards.get(c),
+                                    cards.get(d),
+                                    cards.get(e)
+                            );
+
+                            HandValue candidate = evaluateFive(combination);
+
+                            if (bestHand == null
+                                    || candidate.compareTo(bestHand) > 0) {
+                                bestHand = candidate;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (bestHand == null) {
+            throw new IllegalStateException(
+                    "Could not evaluate a valid five-card combination"
+            );
+        }
+
+        return bestHand;
+    }
+
+    private HandValue evaluateFive(List<Card> cards) {
 
         Map<Integer, Long> rankCounts = cards.stream()
                 .collect(Collectors.groupingBy(
@@ -48,7 +93,7 @@ public class HandEvaluator {
                     .map(card -> card.rank().getValue())
                     .toList();
 
-            if (suitedRanks.size() >= 5) {
+            if (suitedRanks.size() == 5) {
 
                 int straightHigh = findStraightHigh(suitedRanks);
 
@@ -67,8 +112,7 @@ public class HandEvaluator {
         if (!fourOfAKind.isEmpty()) {
 
             int four = fourOfAKind.get(0);
-
-            int kicker = highestRankExcluding(rankCounts, four);
+            int kicker = highestRankExcluding(rankCounts, List.of(four));
 
             return new HandValue(
                     HandCategory.FOUR_OF_A_KIND,
@@ -78,25 +122,17 @@ public class HandEvaluator {
 
         // 3. Full House
         List<Integer> threeOfAKind = ranksWithCount(groups, 3);
-        List<Integer> pairs = ranksWithMinimumCount(groups, 2);
+        List<Integer> pairs = ranksWithCount(groups, 2);
 
-        if (!threeOfAKind.isEmpty()) {
+        if (!threeOfAKind.isEmpty() && !pairs.isEmpty()) {
 
-            int three = threeOfAKind.get(0);
-
-            Integer pair = groups.stream()
-                    .filter(entry -> entry.getKey() != three)
-                    .filter(entry -> entry.getValue() >= 2)
-                    .map(Map.Entry::getKey)
-                    .max(Integer::compareTo)
-                    .orElse(null);
-
-            if (pair != null) {
-                return new HandValue(
-                        HandCategory.FULL_HOUSE,
-                        List.of(three, pair)
-                );
-            }
+            return new HandValue(
+                    HandCategory.FULL_HOUSE,
+                    List.of(
+                            threeOfAKind.get(0),
+                            pairs.get(0)
+                    )
+            );
         }
 
         // 4. Flush
@@ -108,10 +144,10 @@ public class HandEvaluator {
                     .sorted(Comparator.reverseOrder())
                     .toList();
 
-            if (suitedRanks.size() >= 5) {
+            if (suitedRanks.size() == 5) {
                 return new HandValue(
                         HandCategory.FLUSH,
-                        suitedRanks.subList(0, 5)
+                        suitedRanks
                 );
             }
         }
@@ -152,15 +188,14 @@ public class HandEvaluator {
         }
 
         // 7. Two Pair
-        if (pairs.size() >= 2) {
+        if (pairs.size() == 2) {
 
             int highPair = pairs.get(0);
             int lowPair = pairs.get(1);
 
             int kicker = highestRankExcluding(
                     rankCounts,
-                    highPair,
-                    lowPair
+                    List.of(highPair, lowPair)
             );
 
             return new HandValue(
@@ -194,7 +229,6 @@ public class HandEvaluator {
         List<Integer> highCards = rankCounts.keySet()
                 .stream()
                 .sorted(Comparator.reverseOrder())
-                .limit(5)
                 .toList();
 
         return new HandValue(
@@ -236,35 +270,13 @@ public class HandEvaluator {
                 .toList();
     }
 
-    private List<Integer> ranksWithMinimumCount(
-            List<Map.Entry<Integer, Long>> groups,
-            long count
-    ) {
-        return groups.stream()
-                .filter(entry -> entry.getValue() >= count)
-                .map(Map.Entry::getKey)
-                .toList();
-    }
-
     private int highestRankExcluding(
             Map<Integer, Long> rankCounts,
-            int excludedRank
+            List<Integer> excludedRanks
     ) {
         return highestRanksExcluding(
                 rankCounts,
-                List.of(excludedRank),
-                1
-        ).get(0);
-    }
-
-    private int highestRankExcluding(
-            Map<Integer, Long> rankCounts,
-            int firstExcluded,
-            int secondExcluded
-    ) {
-        return highestRanksExcluding(
-                rankCounts,
-                List.of(firstExcluded, secondExcluded),
+                excludedRanks,
                 1
         ).get(0);
     }
@@ -286,7 +298,7 @@ public class HandEvaluator {
 
         Set<Integer> uniqueRanks = new HashSet<>(ranks);
 
-        // El As también puede utilizarse como valor 1.
+        // Ace can also be used as value 1 in A-2-3-4-5.
         if (uniqueRanks.contains(14)) {
             uniqueRanks.add(1);
         }

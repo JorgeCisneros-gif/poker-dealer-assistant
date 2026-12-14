@@ -1,9 +1,9 @@
-
-package com.pokerassistant.domain.evaluator;
-
 import com.pokerassistant.domain.card.Card;
 import com.pokerassistant.domain.card.Rank;
 import com.pokerassistant.domain.card.Suit;
+import com.pokerassistant.domain.evaluator.HandCategory;
+import com.pokerassistant.domain.evaluator.HandEvaluator;
+import com.pokerassistant.domain.evaluator.HandValue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
