@@ -1,0 +1,25 @@
+package com.pokerassistant.domain.history;
+
+public enum HandEventType {
+
+    HAND_STARTED,
+
+    PLAYER_FOLDED,
+    PLAYER_CHECKED,
+    PLAYER_CALLED,
+    PLAYER_BET,
+    PLAYER_RAISED,
+    PLAYER_ALL_IN,
+
+    COMMUNITY_CARDS_DEALT,
+
+    BETTING_ROUND_COMPLETED,
+    STREET_ADVANCED,
+
+    SHOWDOWN_STARTED,
+    SHOWDOWN_RESOLVED,
+
+    HAND_COMPLETED,
+    POT_AWARDED,
+    REFUND_ISSUED
+}
