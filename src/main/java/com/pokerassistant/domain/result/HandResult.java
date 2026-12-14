@@ -352,4 +352,82 @@ public class HandResult {
                 )
                 .collect(Collectors.toUnmodifiableSet());
     }
+    public static HandResult resolveByFold(
+            PotManager.PotCalculation potCalculation,
+            int winnerSeatNumber
+    ) {
+        Objects.requireNonNull(
+                potCalculation,
+                "Pot calculation cannot be null"
+        );
+
+        if (winnerSeatNumber <= 0) {
+            throw new IllegalArgumentException(
+                    "Winner seat number must be greater than zero"
+            );
+        }
+
+        List<PotAward> awards = new ArrayList<>();
+        Map<Integer, Long> totalPayouts = new LinkedHashMap<>();
+
+        for (Pot pot : potCalculation.pots()) {
+
+            if (!pot.getEligibleSeatNumbers().contains(winnerSeatNumber)) {
+                throw new IllegalStateException(
+                        "Winner is not eligible for pot "
+                                + pot.getPotNumber()
+                );
+            }
+
+            if (pot.getEligibleSeatNumbers().size() != 1) {
+                throw new IllegalStateException(
+                        "A fold result must have exactly one eligible player "
+                                + "for pot " + pot.getPotNumber()
+                );
+            }
+
+            Map<Integer, Long> potPayouts =
+                    Map.of(winnerSeatNumber, pot.getAmount());
+
+            awards.add(new PotAward(
+                    pot.getPotNumber(),
+                    pot.getAmount(),
+                    List.of(winnerSeatNumber),
+                    potPayouts
+            ));
+
+            totalPayouts.merge(
+                    winnerSeatNumber,
+                    pot.getAmount(),
+                    Math::addExact
+            );
+        }
+
+        Map<Integer, Long> refunds = new LinkedHashMap<>();
+
+        potCalculation.refunds().forEach((seatNumber, amount) -> {
+            if (seatNumber == null || seatNumber <= 0
+                    || amount == null || amount < 0) {
+                throw new IllegalArgumentException(
+                        "Invalid refund"
+                );
+            }
+
+            if (amount > 0) {
+                refunds.put(seatNumber, amount);
+
+                totalPayouts.merge(
+                        seatNumber,
+                        amount,
+                        Math::addExact
+                );
+            }
+        });
+
+        return new HandResult(
+                awards,
+                totalPayouts,
+                refunds
+        );
+    }
 }

@@ -25,6 +25,7 @@ public class HandLifecycleService {
     private final ShowdownService showdownService;
     private final HandSettlementService settlementService;
     private final PotManager potManager;
+    private final FoldSettlementService foldSettlementService;
 
     public HandLifecycleService() {
         this(
@@ -33,7 +34,8 @@ public class HandLifecycleService {
                 new HandRunoutService(),
                 new ShowdownService(),
                 new HandSettlementService(),
-                new PotManager()
+                new PotManager(),
+                new FoldSettlementService()
         );
     }
 
@@ -45,12 +47,34 @@ public class HandLifecycleService {
             HandSettlementService settlementService,
             PotManager potManager
     ) {
+        this(
+                handSetupService,
+                progressionService,
+                runoutService,
+                showdownService,
+                settlementService,
+                potManager,
+                new FoldSettlementService()
+        );
+    }
+
+    public HandLifecycleService(
+            HandSetupService handSetupService,
+            HandProgressionService progressionService,
+            HandRunoutService runoutService,
+            ShowdownService showdownService,
+            HandSettlementService settlementService,
+            PotManager potManager,
+            FoldSettlementService foldSettlementService
+    ) {
         this.handSetupService = Objects.requireNonNull(handSetupService);
         this.progressionService = Objects.requireNonNull(progressionService);
         this.runoutService = Objects.requireNonNull(runoutService);
         this.showdownService = Objects.requireNonNull(showdownService);
         this.settlementService = Objects.requireNonNull(settlementService);
         this.potManager = Objects.requireNonNull(potManager);
+        this.foldSettlementService =
+                Objects.requireNonNull(foldSettlementService);
     }
 
     public record HandSession(
@@ -224,6 +248,40 @@ public class HandLifecycleService {
 
         settlementService.settle(result, seatsByNumber);
         session.game().completeShowdown();
+
+        return result;
+    }
+
+    public HandResult resolveFoldAndSettle(HandSession session) {
+        requireSession(session);
+
+        if (session.game().getStage() != Game.Stage.COMPLETED) {
+            throw new IllegalStateException(
+                    "Hand must be completed by fold before settlement"
+            );
+        }
+
+        PotManager.PotCalculation potCalculation =
+                potManager.calculatePots(
+                        session.contributionTracker().getContributions(),
+                        session.participants()
+                );
+
+        HandResult result = foldSettlementService.resolve(
+                session.game(),
+                potCalculation
+        );
+
+        Map<Integer, Seat> seatsByNumber = new HashMap<>();
+
+        session.participants().forEach(participant ->
+                seatsByNumber.put(
+                        participant.getSeatNumber(),
+                        session.table().getSeat(participant.getSeatNumber())
+                )
+        );
+
+        settlementService.settle(result, seatsByNumber);
 
         return result;
     }
