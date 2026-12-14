@@ -31,6 +31,7 @@ class HandSettlementServiceTest {
 
         HandResult result = createResult(
                 Map.of(),
+                Set.of(1, 2),
                 Map.of(1, 200L)
         );
 
@@ -49,12 +50,13 @@ class HandSettlementServiceTest {
 
         HandResult result = createResult(
                 Map.of(1, 50L),
-                Map.of()
+                Set.of(1),
+                Map.of(1, 250L)
         );
 
         service.settle(result, Map.of(1, seat1));
 
-        assertThat(seat1.getStack()).isEqualTo(150);
+        assertThat(seat1.getStack()).isEqualTo(350);
     }
 
     @Test
@@ -63,7 +65,8 @@ class HandSettlementServiceTest {
 
         HandResult result = createResult(
                 Map.of(1, 25L),
-                Map.of(1, 200L)
+                Set.of(1, 2),
+                Map.of(1, 225L)
         );
 
         service.settle(result, Map.of(1, seat1));
@@ -77,7 +80,8 @@ class HandSettlementServiceTest {
 
         HandResult result = createResult(
                 Map.of(),
-                Map.of(1, 200L, 2, 100L)
+                Set.of(2),
+                Map.of(2, 200L)
         );
 
         assertThatThrownBy(() ->
@@ -89,16 +93,16 @@ class HandSettlementServiceTest {
 
     private HandResult createResult(
             Map<Integer, Long> refunds,
+            Set<Integer> eligibleSeats,
             Map<Integer, Long> expectedPayouts
     ) {
         Pot pot = new Pot(
                 1,
                 200,
-                Set.of(1, 2),
-                Set.of(1, 2)
+                eligibleSeats,
+                eligibleSeats
         );
 
-        // Construct a real result using the evaluator.
         HandResult result = HandResult.resolve(
                 new PotManager.PotCalculation(
                         List.of(pot),
@@ -125,7 +129,8 @@ class HandSettlementServiceTest {
                 new HandEvaluator()
         );
 
-        assertThat(result.getPayouts()).isEqualTo(expectedPayouts);
+        assertThat(result.getPayouts())
+                .isEqualTo(expectedPayouts);
 
         return result;
     }
