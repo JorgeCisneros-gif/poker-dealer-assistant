@@ -11,7 +11,10 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -62,7 +65,11 @@ public class GameSessionEntity {
         players.add(player);
     }
 
-    /** Updates a managed entity while preserving its JPA optimistic-lock version. */
+    /**
+     * Synchronizes the managed child collection by stable player identity.
+     * Existing rows are updated in place, avoiding delete/insert ordering
+     * conflicts with the (session_id, seat_number) unique constraint.
+     */
     public void replaceStateFrom(GameSessionEntity source) {
         this.tableId = source.tableId;
         this.status = source.status;
@@ -75,10 +82,24 @@ public class GameSessionEntity {
         this.ante = source.ante;
         this.bettingStructure = source.bettingStructure;
         this.minimumBet = source.minimumBet;
-        this.players.clear();
-        source.players.forEach(player -> addPlayer(new GameSessionPlayerEntity(
-                player.getPlayerId(), player.getPlayerName(),
-                player.getSeatNumber(), player.getStack())));
+
+        Map<UUID, GameSessionPlayerEntity> sourceByPlayerId = new HashMap<>();
+        source.players.forEach(player -> sourceByPlayerId.put(player.getPlayerId(), player));
+
+        Iterator<GameSessionPlayerEntity> iterator = players.iterator();
+        while (iterator.hasNext()) {
+            GameSessionPlayerEntity existing = iterator.next();
+            GameSessionPlayerEntity replacement = sourceByPlayerId.remove(existing.getPlayerId());
+            if (replacement == null) {
+                iterator.remove();
+            } else {
+                existing.updateFrom(replacement);
+            }
+        }
+
+        sourceByPlayerId.values().forEach(player -> addPlayer(
+                new GameSessionPlayerEntity(player.getPlayerId(), player.getPlayerName(),
+                        player.getSeatNumber(), player.getStack())));
     }
 
     public UUID getId() { return id; }
