@@ -44,15 +44,16 @@ class GameSessionApplicationServiceTest {
 
     @Test
     void shouldRejectSessionWithFewerThanTwoPlayers() {
-        CreateGameSessionCommand command = new CreateGameSessionCommand(
-                6, 1,
-                List.of(new CreateGameSessionCommand.PlayerData(
-                        null, "P1", 1, 1000)),
-                10, 20, 0,
-                BettingRound.BettingStructure.NO_LIMIT, 20
+        assertThrows(IllegalArgumentException.class, () ->
+                new CreateGameSessionCommand(
+                        6, 1,
+                        List.of(new CreateGameSessionCommand.PlayerData(
+                                null, "P1", 1, 1000)),
+                        10, 20, 0,
+                        BettingRound.BettingStructure.NO_LIMIT, 20
+                )
         );
 
-        assertThrows(IllegalArgumentException.class, () -> service.create(command));
         assertEquals(0, registry.size());
     }
 
