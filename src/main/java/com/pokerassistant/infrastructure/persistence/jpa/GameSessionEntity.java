@@ -30,7 +30,7 @@ public class GameSessionEntity {
     @Column(nullable = false) private long ante;
     @Column(name = "betting_structure", nullable = false, length = 20) private String bettingStructure;
     @Column(name = "minimum_bet", nullable = false) private long minimumBet;
-    @Version @Column(nullable = false) private long version;
+    @Version @Column(nullable = false) private Long version;
 
     @OneToMany(mappedBy = "session", cascade = CascadeType.ALL,
             orphanRemoval = true, fetch = FetchType.LAZY)
@@ -93,6 +93,6 @@ public class GameSessionEntity {
     public long getAnte() { return ante; }
     public String getBettingStructure() { return bettingStructure; }
     public long getMinimumBet() { return minimumBet; }
-    public long getVersion() { return version; }
+    public Long getVersion() { return version; }
     public List<GameSessionPlayerEntity> getPlayers() { return List.copyOf(players); }
 }
