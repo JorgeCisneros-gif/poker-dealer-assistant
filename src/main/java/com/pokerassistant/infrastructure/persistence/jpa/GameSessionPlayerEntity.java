@@ -55,6 +55,12 @@ public class GameSessionPlayerEntity {
         this.session = Objects.requireNonNull(session);
     }
 
+    void updateFrom(GameSessionPlayerEntity source) {
+        this.playerName = source.playerName;
+        this.seatNumber = source.seatNumber;
+        this.stack = source.stack;
+    }
+
     public UUID getPlayerId() { return playerId; }
     public String getPlayerName() { return playerName; }
     public int getSeatNumber() { return seatNumber; }
