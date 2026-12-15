@@ -5,6 +5,7 @@ import com.pokerassistant.domain.betting.BlindStructure;
 import com.pokerassistant.domain.player.Player;
 import com.pokerassistant.domain.table.PokerTable;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.Objects;
@@ -16,6 +17,7 @@ public class ActiveHandApplicationService {
     private final HandLifecycleService lifecycleService;
     private final HandStateSnapshotService snapshotService;
 
+    @Autowired
     public ActiveHandApplicationService(
             ActiveHandSessionRegistry registry
     ) {
@@ -37,7 +39,10 @@ public class ActiveHandApplicationService {
     }
 
     public HandStateSnapshot startHand(StartHandCommand command) {
-        Objects.requireNonNull(command, "Start hand command cannot be null");
+        Objects.requireNonNull(
+                command,
+                "Start hand command cannot be null"
+        );
 
         PokerTable table = new PokerTable(command.tableCapacity());
 
