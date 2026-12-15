@@ -12,6 +12,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 class GameSessionControllerTest {
 
     private MockMvc mockMvc;
@@ -85,11 +88,13 @@ class GameSessionControllerTest {
                 .getResponse()
                 .getContentAsString();
 
-        String sessionId = com.fasterxml.jackson.databind.json.JsonMapper.builder()
-                .build()
-                .readTree(response)
-                .get("sessionId")
-                .asText();
+        Matcher sessionIdMatcher = Pattern.compile("\\\"sessionId\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")
+                .matcher(response);
+        org.junit.jupiter.api.Assertions.assertTrue(
+                sessionIdMatcher.find(),
+                "The response must contain sessionId"
+        );
+        String sessionId = sessionIdMatcher.group(1);
 
         mockMvc.perform(get("/api/v1/sessions/{sessionId}", sessionId))
                 .andExpect(status().isOk())
