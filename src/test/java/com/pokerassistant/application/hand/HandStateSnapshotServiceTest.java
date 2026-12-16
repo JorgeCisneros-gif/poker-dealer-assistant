@@ -6,15 +6,11 @@ import com.pokerassistant.domain.game.Game;
 import com.pokerassistant.domain.player.Player;
 import com.pokerassistant.domain.player.PlayerParticipation;
 import com.pokerassistant.domain.table.PokerTable;
-
 import org.junit.jupiter.api.Test;
-
 import java.util.Map;
-
 import static org.assertj.core.api.Assertions.*;
 
 class HandStateSnapshotServiceTest {
-
     private final HandLifecycleService lifecycleService = new HandLifecycleService();
     private final HandStateSnapshotService snapshotService = new HandStateSnapshotService();
 
@@ -22,7 +18,6 @@ class HandStateSnapshotServiceTest {
     void shouldCreateSnapshotForNewHandWithoutRefundingTheBigBlind() {
         PokerTable table = createTable();
         HandLifecycleService.HandSession session = startHand(table);
-
         HandStateSnapshot snapshot = snapshotService.snapshot(session);
 
         assertThat(snapshot.gameId()).isEqualTo(session.game().getId());
@@ -30,11 +25,17 @@ class HandStateSnapshotServiceTest {
         assertThat(snapshot.stage()).isEqualTo(Game.Stage.PRE_FLOP);
         assertThat(snapshot.players()).hasSize(2);
         assertThat(snapshot.communityCards()).isEmpty();
-
         assertThat(snapshot.totalContributions()).isEqualTo(15);
         assertThat(snapshot.totalPotAmount()).isEqualTo(15);
         assertThat(snapshot.totalRefundAmount()).isZero();
         assertThat(snapshot.refunds()).isEmpty();
+
+        assertThat(snapshot.pots()).hasSize(1);
+        assertThat(snapshot.pots().get(0).amount()).isEqualTo(15);
+        assertThat(snapshot.pots().get(0).contributorSeatNumbers())
+                .containsExactlyInAnyOrder(1, 2);
+        assertThat(snapshot.pots().get(0).eligibleSeatNumbers())
+                .containsExactlyInAnyOrder(1, 2);
     }
 
     @Test
@@ -42,8 +43,8 @@ class HandStateSnapshotServiceTest {
         PokerTable table = createTable();
         HandLifecycleService.HandSession session = startHand(table);
         HandStateSnapshot snapshot = snapshotService.snapshot(session);
-
         PlayerHandSnapshot player = snapshot.players().get(0);
+
         assertThat(player.playerId()).isNotNull();
         assertThat(player.playerName()).isNotBlank();
         assertThat(player.seatNumber()).isPositive();
@@ -90,18 +91,14 @@ class HandStateSnapshotServiceTest {
 
         snapshotService.snapshot(session);
 
-        assertThat(session.contributionTracker().getContributions())
-                .isEqualTo(originalContributions);
+        assertThat(session.contributionTracker().getContributions()).isEqualTo(originalContributions);
         assertThat(session.game().getStage()).isEqualTo(Game.Stage.PRE_FLOP);
     }
 
     private HandLifecycleService.HandSession startHand(PokerTable table) {
         return lifecycleService.startHand(
-                1,
-                table,
-                new BlindStructure(5, 10, 0),
-                BettingRound.BettingStructure.NO_LIMIT,
-                10
+                1, table, new BlindStructure(5, 10, 0),
+                BettingRound.BettingStructure.NO_LIMIT, 10
         );
     }
 
