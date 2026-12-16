@@ -1,12 +1,12 @@
 package com.pokerassistant.infrastructure.persistence.jpa;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pokerassistant.application.hand.HandStateSnapshot;
 import com.pokerassistant.application.port.out.ActiveHandStateRepository;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
-import java.io.IOException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,15 +23,10 @@ public class JpaActiveHandStateRepositoryAdapter implements ActiveHandStateRepos
         this.objectMapper = objectMapper;
     }
 
-    @Override @Transactional
+    @Override
+    @Transactional
     public void save(UUID sessionId, HandStateSnapshot snapshot) {
-        final String json;
-        try {
-            json = objectMapper.writeValueAsString(snapshot);
-        } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("Could not serialize active hand snapshot "
-                    + snapshot.gameId(), exception);
-        }
+        JsonNode json = objectMapper.valueToTree(snapshot);
         ActiveHandStateEntity entity = repository.findById(snapshot.gameId())
                 .orElseGet(() -> new ActiveHandStateEntity(snapshot.gameId(), sessionId,
                         snapshot.handNumber(), snapshot.stage().name(),
@@ -51,15 +46,13 @@ public class JpaActiveHandStateRepositoryAdapter implements ActiveHandStateRepos
                 throw new IllegalStateException("Unsupported active hand snapshot schema version: "
                         + entity.getSchemaVersion());
             }
-            try {
-                return objectMapper.readValue(entity.getStateJson(), HandStateSnapshot.class);
-            } catch (IOException exception) {
-                throw new IllegalStateException("Could not deserialize active hand snapshot "
-                        + gameId, exception);
-            }
+            return objectMapper.treeToValue(entity.getStateJson(), HandStateSnapshot.class);
         });
     }
 
-    @Override @Transactional
-    public void deleteByGameId(UUID gameId) { repository.deleteById(gameId); }
+    @Override
+    @Transactional
+    public void deleteByGameId(UUID gameId) {
+        repository.deleteById(gameId);
+    }
 }
