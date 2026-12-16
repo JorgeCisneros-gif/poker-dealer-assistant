@@ -1,4 +1,3 @@
-
 package com.pokerassistant.application.hand;
 
 import com.pokerassistant.domain.betting.BettingRound;
@@ -27,45 +26,35 @@ public class HandStateSnapshotService {
         );
     }
 
-    public HandStateSnapshot snapshot(
-            HandLifecycleService.HandSession session
-    ) {
-        Objects.requireNonNull(
-                session,
-                "Hand session cannot be null"
-        );
+    public HandStateSnapshot snapshot(HandLifecycleService.HandSession session) {
+        Objects.requireNonNull(session, "Hand session cannot be null");
 
         Game game = session.game();
-
+        BettingRound bettingRound = session.currentBettingRound();
         Map<Integer, Long> contributions =
                 session.contributionTracker().getContributions();
 
-        PotManager.PotCalculation calculation =
-                potManager.calculatePots(
-                        contributions,
-                        session.participants()
-                );
+        // While the betting round is open, unmatched bets are provisional:
+        // the next player may still call them. Refund only after the round closes.
+        PotManager.PotCalculation calculation = potManager.calculatePots(
+                contributions,
+                session.participants(),
+                bettingRound.isComplete()
+        );
 
-        BettingRound bettingRound = session.currentBettingRound();
-
-        List<PlayerHandSnapshot> players =
-                session.participants()
-                        .stream()
-                        .sorted((first, second) ->
-                                Integer.compare(
-                                        first.getSeatNumber(),
-                                        second.getSeatNumber()
-                                )
-                        )
-                        .map(participant ->
-                                createPlayerSnapshot(
-                                        participant,
-                                        session,
-                                        bettingRound,
-                                        contributions
-                                )
-                        )
-                        .toList();
+        List<PlayerHandSnapshot> players = session.participants()
+                .stream()
+                .sorted((first, second) -> Integer.compare(
+                        first.getSeatNumber(),
+                        second.getSeatNumber()
+                ))
+                .map(participant -> createPlayerSnapshot(
+                        participant,
+                        session,
+                        bettingRound,
+                        contributions
+                ))
+                .toList();
 
         List<PotSnapshot> pots = calculation.pots()
                 .stream()
@@ -99,7 +88,6 @@ public class HandStateSnapshotService {
             Map<Integer, Long> contributions
     ) {
         int seatNumber = participant.getSeatNumber();
-
         Seat seat = session.table().getSeat(seatNumber);
 
         return new PlayerHandSnapshot(
