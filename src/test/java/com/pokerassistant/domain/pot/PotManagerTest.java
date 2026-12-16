@@ -2,18 +2,14 @@ package com.pokerassistant.domain.pot;
 
 import com.pokerassistant.domain.player.Player;
 import com.pokerassistant.domain.player.PlayerParticipation;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
 import java.util.List;
 import java.util.Map;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PotManagerTest {
-
     private PotManager potManager;
     private PlayerParticipation playerA;
     private PlayerParticipation playerB;
@@ -40,17 +36,13 @@ class PotManagerTest {
         assertThat(result.pots()).hasSize(2);
         Pot mainPot = result.pots().get(0);
         Pot sidePot = result.pots().get(1);
-
-        assertThat(mainPot).isInstanceOf(Pot.class);
         assertThat(mainPot.getAmount()).isEqualTo(400);
         assertThat(mainPot.getContributorSeatNumbers()).containsExactlyInAnyOrder(1, 2, 3, 4);
         assertThat(mainPot.getEligibleSeatNumbers()).containsExactlyInAnyOrder(1, 2, 3);
-
         assertThat(sidePot).isInstanceOf(SidePot.class);
         assertThat(sidePot.getAmount()).isEqualTo(450);
         assertThat(sidePot.getContributorSeatNumbers()).containsExactlyInAnyOrder(2, 3, 4);
         assertThat(sidePot.getEligibleSeatNumbers()).containsExactlyInAnyOrder(2, 3);
-
         assertThat(result.getTotalPotAmount()).isEqualTo(850);
         assertThat(result.getTotalRefundAmount()).isZero();
     }
@@ -70,14 +62,18 @@ class PotManagerTest {
     }
 
     @Test
-    void shouldKeepUnmatchedBlindInPotWhileBettingIsOpen() {
+    void shouldRepresentOpenBettingAsOneProvisionalPotForAllActivePlayers() {
         PotManager.PotCalculation result = potManager.calculatePots(
                 Map.of(1, 0L, 2, 50L, 3, 100L),
                 List.of(playerA, playerB, playerC),
                 false
         );
 
-        assertThat(result.pots()).hasSize(2);
+        assertThat(result.pots()).hasSize(1);
+        Pot provisionalPot = result.pots().get(0);
+        assertThat(provisionalPot.getAmount()).isEqualTo(150);
+        assertThat(provisionalPot.getContributorSeatNumbers()).containsExactlyInAnyOrder(2, 3);
+        assertThat(provisionalPot.getEligibleSeatNumbers()).containsExactlyInAnyOrder(1, 2, 3);
         assertThat(result.getTotalPotAmount()).isEqualTo(150);
         assertThat(result.getTotalRefundAmount()).isZero();
         assertThat(result.refunds()).isEmpty();
@@ -99,16 +95,14 @@ class PotManagerTest {
     @Test
     void shouldRejectUnknownSeatContribution() {
         assertThatThrownBy(() -> potManager.calculatePots(
-                Map.of(99, 100L),
-                List.of(playerA, playerB)
+                Map.of(99, 100L), List.of(playerA, playerB)
         )).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void shouldRejectNegativeContribution() {
         assertThatThrownBy(() -> potManager.calculatePots(
-                Map.of(1, -100L, 2, 100L),
-                List.of(playerA, playerB)
+                Map.of(1, -100L, 2, 100L), List.of(playerA, playerB)
         )).isInstanceOf(IllegalArgumentException.class);
     }
 }
