@@ -26,7 +26,11 @@ class ActiveHandApplicationServiceTest {
     @BeforeEach
     void setUp() {
         registry = new ActiveHandSessionRegistry();
-        service = new ActiveHandApplicationService(registry);
+        service = new ActiveHandApplicationService(
+                registry,
+                new HandLifecycleService(),
+                new HandStateSnapshotService()
+        );
     }
 
     @Test
