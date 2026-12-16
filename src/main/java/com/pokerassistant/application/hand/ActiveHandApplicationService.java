@@ -1,5 +1,6 @@
 package com.pokerassistant.application.hand;
 
+import com.pokerassistant.application.port.out.ActiveHandStateRepository;
 import com.pokerassistant.application.session.GameSessionApplicationService;
 import com.pokerassistant.domain.betting.BlindStructure;
 import com.pokerassistant.domain.game.GameSession;
@@ -7,8 +8,12 @@ import com.pokerassistant.domain.player.Player;
 import com.pokerassistant.domain.table.PokerTable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -16,47 +21,61 @@ public class ActiveHandApplicationService {
 
     private final ActiveHandSessionRegistry registry;
     private final GameSessionApplicationService gameSessionService;
+    private final ActiveHandStateRepository activeHandStateRepository;
     private final HandLifecycleService lifecycleService;
     private final HandStateSnapshotService snapshotService;
 
     @Autowired
     public ActiveHandApplicationService(
             ActiveHandSessionRegistry registry,
-            GameSessionApplicationService gameSessionService
+            GameSessionApplicationService gameSessionService,
+            ActiveHandStateRepository activeHandStateRepository
     ) {
-        this(registry, gameSessionService, new HandLifecycleService(),
-                new HandStateSnapshotService());
+        this(registry, gameSessionService, activeHandStateRepository,
+                new HandLifecycleService(), new HandStateSnapshotService());
     }
 
-    ActiveHandApplicationService(
-            ActiveHandSessionRegistry registry,
-            HandLifecycleService lifecycleService,
-            HandStateSnapshotService snapshotService
-    ) {
-        this(registry, null, lifecycleService, snapshotService);
-    }
-
+    /** Compatibility constructor for isolated unit tests without snapshot persistence. */
     ActiveHandApplicationService(
             ActiveHandSessionRegistry registry,
             GameSessionApplicationService gameSessionService,
             HandLifecycleService lifecycleService,
             HandStateSnapshotService snapshotService
     ) {
+        this(registry, gameSessionService, null, lifecycleService, snapshotService);
+    }
+
+    ActiveHandApplicationService(
+            ActiveHandSessionRegistry registry,
+            HandLifecycleService lifecycleService,
+            HandStateSnapshotService snapshotService
+    ) {
+        this(registry, null, null, lifecycleService, snapshotService);
+    }
+
+    ActiveHandApplicationService(
+            ActiveHandSessionRegistry registry,
+            GameSessionApplicationService gameSessionService,
+            ActiveHandStateRepository activeHandStateRepository,
+            HandLifecycleService lifecycleService,
+            HandStateSnapshotService snapshotService
+    ) {
         this.registry = Objects.requireNonNull(registry);
         this.gameSessionService = gameSessionService;
+        this.activeHandStateRepository = activeHandStateRepository;
         this.lifecycleService = Objects.requireNonNull(lifecycleService);
         this.snapshotService = Objects.requireNonNull(snapshotService);
     }
 
     /**
-     * Starts a hand using the persisted table aggregate. Player identities,
-     * seat assignments and current stacks are never recreated from a request.
+     * Starts a hand from a persisted game session. In the Spring application,
+     * the session and its first durable snapshot are committed in one transaction.
      */
+    @Transactional
     public HandStateSnapshot startHand(UUID gameSessionId) {
         Objects.requireNonNull(gameSessionId, "Game session ID cannot be null");
         if (gameSessionService == null) {
-            throw new IllegalStateException(
-                    "Game session persistence is not configured");
+            throw new IllegalStateException("Game session persistence is not configured");
         }
 
         GameSession gameSession = gameSessionService.find(gameSessionId)
@@ -68,28 +87,47 @@ public class ActiveHandApplicationService {
         }
 
         UUID previousHandId = gameSession.getCurrentHandId();
-        if (previousHandId != null && registry.find(previousHandId).isPresent()) {
+        if (previousHandId != null
+                && (registry.find(previousHandId).isPresent()
+                || (activeHandStateRepository != null
+                && activeHandStateRepository.findByGameId(previousHandId).isPresent()))) {
             throw new IllegalStateException(
-                    "The game session already has a registered active hand");
+                    "The game session already has a persisted active hand");
         }
 
         long handNumber = gameSession.nextHandNumber();
-        HandLifecycleService.HandSession hand =
-                lifecycleService.startHand(
-                        handNumber,
-                        gameSession.getTable(),
-                        gameSession.getBlindStructure(),
-                        gameSession.getBettingStructure(),
-                        gameSession.getMinimumBet());
+        HandLifecycleService.HandSession hand = lifecycleService.startHand(
+                handNumber, gameSession.getTable(), gameSession.getBlindStructure(),
+                gameSession.getBettingStructure(), gameSession.getMinimumBet());
 
         gameSession.registerStartedHand(handNumber, hand.game().getId());
-
-        // Build the response before committing. If persistence fails, the hand
-        // is not registered in memory and the database remains authoritative.
         HandStateSnapshot snapshot = snapshotService.snapshot(hand);
+
         gameSessionService.save(gameSession);
-        registry.register(hand);
+        if (activeHandStateRepository != null) {
+            activeHandStateRepository.save(gameSessionId, snapshot);
+        }
+
+        // Do not expose an in-memory hand until the database transaction commits.
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            registry.register(hand);
+                        }
+                    });
+        } else {
+            registry.register(hand);
+        }
         return snapshot;
+    }
+
+    public Optional<HandStateSnapshot> findPersistedSnapshot(UUID gameId) {
+        if (activeHandStateRepository == null) {
+            throw new IllegalStateException("Active hand snapshot persistence is not configured");
+        }
+        return activeHandStateRepository.findByGameId(gameId);
     }
 
     /**
