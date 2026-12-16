@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import tools.jackson.databind.JsonNode;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -21,7 +22,7 @@ public class ActiveHandStateEntity {
     @Column(name = "schema_version", nullable = false) private int schemaVersion;
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "state_json", nullable = false, columnDefinition = "jsonb")
-    private String stateJson;
+    private JsonNode stateJson;
     @Version @Column(nullable = false) private Long version;
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private Instant createdAt;
@@ -31,7 +32,7 @@ public class ActiveHandStateEntity {
     protected ActiveHandStateEntity() {}
 
     public ActiveHandStateEntity(UUID gameId, UUID sessionId, long handNumber,
-            String stage, int schemaVersion, String stateJson) {
+            String stage, int schemaVersion, JsonNode stateJson) {
         this.gameId = Objects.requireNonNull(gameId);
         this.sessionId = Objects.requireNonNull(sessionId);
         this.handNumber = handNumber;
@@ -39,7 +40,7 @@ public class ActiveHandStateEntity {
         this.schemaVersion = schemaVersion;
         this.stateJson = Objects.requireNonNull(stateJson);
     }
-    public void replaceState(long handNumber, String stage, int schemaVersion, String stateJson) {
+    public void replaceState(long handNumber, String stage, int schemaVersion, JsonNode stateJson) {
         this.handNumber = handNumber;
         this.stage = Objects.requireNonNull(stage);
         this.schemaVersion = schemaVersion;
@@ -50,7 +51,7 @@ public class ActiveHandStateEntity {
     public long getHandNumber() { return handNumber; }
     public String getStage() { return stage; }
     public int getSchemaVersion() { return schemaVersion; }
-    public String getStateJson() { return stateJson; }
+    public JsonNode getStateJson() { return stateJson; }
     public Long getVersion() { return version; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
