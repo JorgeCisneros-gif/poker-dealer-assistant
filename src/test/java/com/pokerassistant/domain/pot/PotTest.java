@@ -22,8 +22,10 @@ class PotTest {
         assertThat(pot.getPotNumber()).isEqualTo(1);
         assertThat(pot.getAmount()).isEqualTo(500);
         assertThat(pot.isMainPot()).isTrue();
+
         assertThat(pot.getContributorSeatNumbers())
                 .containsExactlyInAnyOrder(1, 2, 3);
+
         assertThat(pot.getEligibleSeatNumbers())
                 .containsExactlyInAnyOrder(1, 2);
     }
@@ -39,13 +41,21 @@ class PotTest {
     }
 
     @Test
-    void shouldRejectEligiblePlayerWhoDidNotContribute() {
-        assertThatThrownBy(() -> new Pot(
+    void shouldAllowActivePlayerWhoHasNotContributedYet() {
+        Pot pot = new Pot(
                 1,
-                100,
-                Set.of(1, 2),
-                Set.of(1, 3)
-        )).isInstanceOf(IllegalArgumentException.class);
+                150,
+                Set.of(2, 3),
+                Set.of(1, 2, 3)
+        );
+
+        assertThat(pot.getAmount()).isEqualTo(150);
+
+        assertThat(pot.getContributorSeatNumbers())
+                .containsExactlyInAnyOrder(2, 3);
+
+        assertThat(pot.getEligibleSeatNumbers())
+                .containsExactlyInAnyOrder(1, 2, 3);
     }
 
     @Test
@@ -55,6 +65,26 @@ class PotTest {
                 100,
                 Set.of(1, 2),
                 Set.of()
+        )).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRejectPotWithoutContributors() {
+        assertThatThrownBy(() -> new Pot(
+                1,
+                100,
+                Set.of(),
+                Set.of(1, 2)
+        )).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRejectInvalidSeatNumbers() {
+        assertThatThrownBy(() -> new Pot(
+                1,
+                100,
+                Set.of(0, 2),
+                Set.of(1, 2)
         )).isInstanceOf(IllegalArgumentException.class);
     }
 }
