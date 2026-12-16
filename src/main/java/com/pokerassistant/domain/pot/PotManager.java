@@ -14,35 +14,21 @@ import java.util.TreeSet;
 
 public class PotManager {
 
-    public record PotCalculation(
-            List<Pot> pots,
-            Map<Integer, Long> refunds
-    ) {
+    public record PotCalculation(List<Pot> pots, Map<Integer, Long> refunds) {
         public PotCalculation {
             pots = List.copyOf(pots);
-            refunds = Collections.unmodifiableMap(
-                    new LinkedHashMap<>(refunds)
-            );
+            refunds = Collections.unmodifiableMap(new LinkedHashMap<>(refunds));
         }
 
         public long getTotalPotAmount() {
-            return pots.stream()
-                    .mapToLong(Pot::getAmount)
-                    .reduce(0L, Math::addExact);
+            return pots.stream().mapToLong(Pot::getAmount).reduce(0L, Math::addExact);
         }
 
         public long getTotalRefundAmount() {
-            return refunds.values()
-                    .stream()
-                    .mapToLong(Long::longValue)
-                    .reduce(0L, Math::addExact);
+            return refunds.values().stream().mapToLong(Long::longValue).reduce(0L, Math::addExact);
         }
     }
 
-    /**
-     * Calculates pots for a completed betting state. Any unmatched
-     * contribution is returned to its owner.
-     */
     public PotCalculation calculatePots(
             Map<Integer, Long> contributions,
             List<PlayerParticipation> participants
@@ -50,11 +36,6 @@ public class PotManager {
         return calculatePots(contributions, participants, true);
     }
 
-    /**
-     * Calculates a provisional pot while betting is still open.
-     * Unmatched contributions remain in the pot because another player
-     * may still call or raise.
-     */
     public PotCalculation calculatePots(
             Map<Integer, Long> contributions,
             List<PlayerParticipation> participants,
@@ -68,11 +49,9 @@ public class PotManager {
         }
 
         Map<Integer, PlayerParticipation> participantsBySeat = new LinkedHashMap<>();
-
         for (PlayerParticipation participant : participants) {
             Objects.requireNonNull(participant, "Participant cannot be null");
             int seatNumber = participant.getSeatNumber();
-
             if (participantsBySeat.putIfAbsent(seatNumber, participant) != null) {
                 throw new IllegalArgumentException("Duplicate participant seat: " + seatNumber);
             }
@@ -89,57 +68,97 @@ public class PotManager {
             }
         }
 
-        Map<Integer, Long> normalizedContributions = new LinkedHashMap<>();
-        for (int seatNumber : participantsBySeat.keySet()) {
-            normalizedContributions.put(
-                    seatNumber,
-                    contributions.getOrDefault(seatNumber, 0L)
-            );
+        Map<Integer, Long> normalized = new LinkedHashMap<>();
+        participantsBySeat.keySet().forEach(seat ->
+                normalized.put(seat, contributions.getOrDefault(seat, 0L))
+        );
+
+        if (!refundUncalled) {
+            return calculateProvisionalPot(normalized, participantsBySeat);
         }
 
-        TreeSet<Long> contributionLevels = new TreeSet<>(normalizedContributions.values());
-        contributionLevels.remove(0L);
+        return calculateFinalPots(normalized, participantsBySeat);
+    }
+
+    private PotCalculation calculateProvisionalPot(
+            Map<Integer, Long> contributions,
+            Map<Integer, PlayerParticipation> participantsBySeat
+    ) {
+        long total = contributions.values().stream()
+                .mapToLong(Long::longValue)
+                .reduce(0L, Math::addExact);
+
+        if (total == 0) {
+            return new PotCalculation(List.of(), Map.of());
+        }
+
+        Set<Integer> contributors = new LinkedHashSet<>();
+        contributions.forEach((seat, amount) -> {
+            if (amount > 0) {
+                contributors.add(seat);
+            }
+        });
+
+        Set<Integer> eligible = new LinkedHashSet<>();
+        participantsBySeat.forEach((seat, participant) -> {
+            if (!participant.hasFolded()) {
+                eligible.add(seat);
+            }
+        });
+
+        if (eligible.isEmpty()) {
+            throw new IllegalStateException("A provisional pot has no eligible player");
+        }
+
+        return new PotCalculation(
+                List.of(new Pot(1, total, contributors, eligible)),
+                Map.of()
+        );
+    }
+
+    private PotCalculation calculateFinalPots(
+            Map<Integer, Long> contributions,
+            Map<Integer, PlayerParticipation> participantsBySeat
+    ) {
+        TreeSet<Long> levels = new TreeSet<>(contributions.values());
+        levels.remove(0L);
 
         List<Pot> pots = new ArrayList<>();
         Map<Integer, Long> refunds = new LinkedHashMap<>();
         long previousLevel = 0;
         int potNumber = 1;
 
-        for (long level : contributionLevels) {
-            long contributionDifference = level - previousLevel;
+        for (long level : levels) {
+            long difference = level - previousLevel;
             Set<Integer> contributors = new LinkedHashSet<>();
-            Set<Integer> eligiblePlayers = new LinkedHashSet<>();
+            Set<Integer> eligible = new LinkedHashSet<>();
 
-            for (Map.Entry<Integer, Long> entry : normalizedContributions.entrySet()) {
-                int seatNumber = entry.getKey();
+            for (Map.Entry<Integer, Long> entry : contributions.entrySet()) {
+                int seat = entry.getKey();
                 if (entry.getValue() >= level) {
-                    contributors.add(seatNumber);
-                    PlayerParticipation participant = participantsBySeat.get(seatNumber);
-                    if (!participant.hasFolded()) {
-                        eligiblePlayers.add(seatNumber);
+                    contributors.add(seat);
+                    if (!participantsBySeat.get(seat).hasFolded()) {
+                        eligible.add(seat);
                     }
                 }
             }
 
-            long layerAmount = Math.multiplyExact(
-                    contributionDifference,
-                    contributors.size()
-            );
+            long layerAmount = Math.multiplyExact(difference, contributors.size());
 
-            if (contributors.size() == 1 && refundUncalled) {
-                int seatNumber = contributors.iterator().next();
-                refunds.merge(seatNumber, layerAmount, Math::addExact);
+            if (contributors.size() == 1) {
+                int seat = contributors.iterator().next();
+                refunds.merge(seat, layerAmount, Math::addExact);
                 previousLevel = level;
                 continue;
             }
 
-            if (eligiblePlayers.isEmpty()) {
+            if (eligible.isEmpty()) {
                 throw new IllegalStateException("A pot layer has no eligible player");
             }
 
             Pot pot = potNumber == 1
-                    ? new Pot(potNumber, layerAmount, contributors, eligiblePlayers)
-                    : new SidePot(potNumber, layerAmount, contributors, eligiblePlayers);
+                    ? new Pot(potNumber, layerAmount, contributors, eligible)
+                    : new SidePot(potNumber, layerAmount, contributors, eligible);
 
             pots.add(pot);
             potNumber++;
