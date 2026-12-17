@@ -13,7 +13,7 @@ import java.util.UUID;
 @Repository
 @Transactional(readOnly = true)
 public class JpaActiveHandStateRepositoryAdapter implements ActiveHandStateRepository {
-    private static final int CURRENT_SCHEMA_VERSION = 1;
+    private static final int CURRENT_SCHEMA_VERSION = 2;
     private final ActiveHandStateJpaRepository repository;
     private final ObjectMapper objectMapper;
 
