@@ -4,7 +4,7 @@ import com.pokerassistant.application.hand.HandStateSnapshot;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Stores versioned snapshots. A snapshot is not a lossless betting-engine checkpoint. */
+/** Stores versioned, lossless checkpoints for active hand recovery. */
 public interface ActiveHandStateRepository {
     void save(UUID sessionId, HandStateSnapshot snapshot);
     Optional<HandStateSnapshot> findByGameId(UUID gameId);
