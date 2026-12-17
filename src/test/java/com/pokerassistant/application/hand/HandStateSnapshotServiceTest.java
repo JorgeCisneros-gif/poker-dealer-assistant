@@ -69,6 +69,27 @@ class HandStateSnapshotServiceTest {
     }
 
     @Test
+    void shouldCaptureEveryFieldRequiredToRestoreTheBettingEngine() {
+        HandLifecycleService.HandSession session = startHand(createTable());
+
+        HandStateSnapshot snapshot = snapshotService.snapshot(session);
+
+        assertThat(snapshot.isRestorableCheckpoint()).isTrue();
+        assertThat(snapshot.initialPot()).isZero();
+        assertThat(snapshot.firstToActSeatNumber()).isEqualTo(1);
+        assertThat(snapshot.streetContributions())
+                .containsExactlyInAnyOrderEntriesOf(Map.of(1, 5L, 2, 10L));
+        assertThat(snapshot.betAtLastAction()).isEmpty();
+        assertThat(snapshot.raiseRightsSeatNumbers())
+                .containsExactlyInAnyOrder(1, 2);
+        assertThat(snapshot.actionStarted()).isFalse();
+        assertThat(snapshot.smallBlindSeatNumber()).isEqualTo(1);
+        assertThat(snapshot.bigBlindSeatNumber()).isEqualTo(2);
+        assertThat(snapshot.firstToActPreFlopSeatNumber()).isEqualTo(1);
+        assertThat(snapshot.firstToActPostFlopSeatNumber()).isEqualTo(2);
+    }
+
+    @Test
     void shouldKeepSnapshotCollectionsImmutable() {
         PokerTable table = createTable();
         HandLifecycleService.HandSession session = startHand(table);
