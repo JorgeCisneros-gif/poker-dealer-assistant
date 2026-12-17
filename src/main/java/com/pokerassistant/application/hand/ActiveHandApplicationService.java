@@ -2,7 +2,10 @@ package com.pokerassistant.application.hand;
 
 import com.pokerassistant.application.port.out.ActiveHandStateRepository;
 import com.pokerassistant.application.session.GameSessionApplicationService;
+import com.pokerassistant.domain.betting.BettingAction;
 import com.pokerassistant.domain.betting.BlindStructure;
+import com.pokerassistant.domain.card.Card;
+import com.pokerassistant.domain.player.PlayerParticipation;
 import com.pokerassistant.domain.game.GameSession;
 import com.pokerassistant.domain.player.Player;
 import com.pokerassistant.domain.table.PokerTable;
@@ -12,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -171,6 +175,58 @@ public class ActiveHandApplicationService {
         } else {
             registry.register(gameSessionId, restored);
         }
+        return snapshot;
+    }
+
+    @Transactional
+    public HandStateSnapshot applyBettingAction(
+            UUID gameId, int seatNumber, BettingAction action, long amount
+    ) {
+        HandLifecycleService.HandSession hand = requireActiveHand(gameId);
+        PlayerParticipation participant = hand.participants().stream()
+                .filter(player -> player.getSeatNumber() == seatNumber)
+                .findFirst()
+                .orElseThrow(() -> new java.util.NoSuchElementException(
+                        "Player not found at seat " + seatNumber));
+        lifecycleService.applyBettingAction(hand, participant, action, amount);
+        return persistCheckpoint(gameId, hand);
+    }
+
+    @Transactional
+    public HandStateSnapshot advance(UUID gameId, List<Card> communityCards) {
+        HandLifecycleService.HandSession hand = requireActiveHand(gameId);
+        lifecycleService.advance(hand, List.copyOf(communityCards));
+        return persistCheckpoint(gameId, hand);
+    }
+
+    private HandLifecycleService.HandSession requireActiveHand(UUID gameId) {
+        Objects.requireNonNull(gameId, "Game ID cannot be null");
+        return registry.find(gameId).orElseThrow(() ->
+                new IllegalStateException(
+                        "Active hand is not loaded. Restore the hand before applying actions."
+                ));
+    }
+
+    private HandStateSnapshot persistCheckpoint(
+            UUID gameId, HandLifecycleService.HandSession hand
+    ) {
+        if (activeHandStateRepository == null || gameSessionService == null) {
+            throw new IllegalStateException("Active hand persistence is not configured");
+        }
+        UUID sessionId = registry.findSessionId(gameId).orElseThrow(() ->
+                new IllegalStateException("Active hand has no persisted session association"));
+
+        HandStateSnapshot snapshot = snapshotService.snapshot(hand);
+        activeHandStateRepository.save(sessionId, snapshot);
+
+        GameSession gameSession = gameSessionService.find(sessionId)
+                .orElseThrow(() -> new java.util.NoSuchElementException(
+                        "Game session not found: " + sessionId));
+        for (PlayerParticipation participant : hand.participants()) {
+            long stack = hand.table().getSeat(participant.getSeatNumber()).getStack();
+            gameSession.getTable().getSeat(participant.getSeatNumber()).restoreStack(stack);
+        }
+        gameSessionService.save(gameSession);
         return snapshot;
     }
 
