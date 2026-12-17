@@ -21,6 +21,71 @@ import java.util.UUID;
  */
 public class HandSessionRestorer {
 
+    private int firstToActSeatNumber(
+            HandStateSnapshot snapshot,
+            List<PlayerParticipation> participants
+    ) {
+        if (snapshot.firstToActSeatNumber() > 0) {
+            return snapshot.firstToActSeatNumber();
+        }
+        return positions(snapshot, participants).firstToActPreFlopSeatNumber();
+    }
+
+    private TablePositionCalculator.Positions positions(
+            HandStateSnapshot snapshot,
+            List<PlayerParticipation> participants
+    ) {
+        if (snapshot.smallBlindSeatNumber() > 0
+                && snapshot.bigBlindSeatNumber() > 0
+                && snapshot.firstToActPreFlopSeatNumber() > 0
+                && snapshot.firstToActPostFlopSeatNumber() > 0) {
+            return new TablePositionCalculator.Positions(
+                    snapshot.dealerButtonSeatNumber(),
+                    snapshot.smallBlindSeatNumber(),
+                    snapshot.bigBlindSeatNumber(),
+                    snapshot.firstToActPreFlopSeatNumber(),
+                    snapshot.firstToActPostFlopSeatNumber()
+            );
+        }
+
+        List<Integer> seats = participants.stream()
+                .map(PlayerParticipation::getSeatNumber)
+                .sorted()
+                .toList();
+        int button = snapshot.dealerButtonSeatNumber();
+        if (!seats.contains(button) || seats.size() < 2) {
+            throw new IllegalStateException(
+                    "Cannot infer table positions from the legacy snapshot"
+            );
+        }
+
+        int smallBlind;
+        int bigBlind;
+        int firstPreFlop;
+        int firstPostFlop;
+        if (seats.size() == 2) {
+            smallBlind = button;
+            bigBlind = nextOccupiedSeat(seats, smallBlind);
+            firstPreFlop = smallBlind;
+            firstPostFlop = bigBlind;
+        } else {
+            smallBlind = nextOccupiedSeat(seats, button);
+            bigBlind = nextOccupiedSeat(seats, smallBlind);
+            firstPreFlop = nextOccupiedSeat(seats, bigBlind);
+            firstPostFlop = smallBlind;
+        }
+        return new TablePositionCalculator.Positions(
+                button, smallBlind, bigBlind, firstPreFlop, firstPostFlop
+        );
+    }
+
+    private int nextOccupiedSeat(List<Integer> seats, int currentSeat) {
+        return seats.stream()
+                .filter(seat -> seat > currentSeat)
+                .findFirst()
+                .orElse(seats.get(0));
+    }
+
     public HandLifecycleService.HandSession restore(
             GameSession gameSession,
             HandStateSnapshot snapshot
@@ -106,7 +171,7 @@ public class HandSessionRestorer {
                 snapshot.bettingStructure(),
                 snapshot.minimumBet(),
                 snapshot.initialPot(),
-                snapshot.firstToActSeatNumber(),
+                firstToActSeatNumber(snapshot, participants),
                 snapshot.currentBet(),
                 snapshot.lastFullRaiseSize(),
                 snapshot.streetContributions(),
@@ -144,14 +209,7 @@ public class HandSessionRestorer {
         HandContributionTracker tracker =
                 HandContributionTracker.reconstitute(cumulativeContributions);
 
-        TablePositionCalculator.Positions positions =
-                new TablePositionCalculator.Positions(
-                        snapshot.dealerButtonSeatNumber(),
-                        snapshot.smallBlindSeatNumber(),
-                        snapshot.bigBlindSeatNumber(),
-                        snapshot.firstToActPreFlopSeatNumber(),
-                        snapshot.firstToActPostFlopSeatNumber()
-                );
+        TablePositionCalculator.Positions positions = positions(snapshot, participants);
 
         HandSetupService.HandSetup setup = new HandSetupService.HandSetup(
                 game, round, positions, participants
