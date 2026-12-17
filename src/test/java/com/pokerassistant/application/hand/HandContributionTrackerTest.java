@@ -99,6 +99,23 @@ class HandContributionTrackerTest {
     }
 
     @Test
+    void shouldReconstituteCumulativeContributionsWithoutDoubleCounting() {
+        HandContributionTracker tracker =
+                HandContributionTracker.reconstitute(Map.of(1, 125L, 2, 250L));
+
+        assertThat(tracker.getContribution(1)).isEqualTo(125);
+        assertThat(tracker.getContribution(2)).isEqualTo(250);
+        assertThat(tracker.getTotalContributions()).isEqualTo(375);
+    }
+
+    @Test
+    void shouldRejectInvalidPersistedContributions() {
+        assertThatThrownBy(() ->
+                HandContributionTracker.reconstitute(Map.of(0, 100L))
+        ).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void shouldClearAllContributions() {
         HandContributionTracker tracker =
                 new HandContributionTracker();
