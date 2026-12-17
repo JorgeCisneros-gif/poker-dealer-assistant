@@ -6,6 +6,7 @@ import com.pokerassistant.domain.betting.BettingAction;
 import com.pokerassistant.domain.betting.BlindStructure;
 import com.pokerassistant.domain.card.Card;
 import com.pokerassistant.domain.player.PlayerParticipation;
+import com.pokerassistant.domain.result.HandResult;
 import com.pokerassistant.domain.game.GameSession;
 import com.pokerassistant.domain.player.Player;
 import com.pokerassistant.domain.table.PokerTable;
@@ -16,6 +17,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -197,6 +199,68 @@ public class ActiveHandApplicationService {
         HandLifecycleService.HandSession hand = requireActiveHand(gameId);
         lifecycleService.advance(hand, List.copyOf(communityCards));
         return persistCheckpoint(gameId, hand);
+    }
+
+    @Transactional
+    public HandResult settleShowdown(
+            UUID gameId, Map<Integer, List<Card>> revealedHoleCards
+    ) {
+        HandLifecycleService.HandSession hand = requireActiveHand(gameId);
+        HandResult result = lifecycleService.resolveAndSettle(
+                hand, Map.copyOf(revealedHoleCards)
+        );
+        finalizeHand(gameId, hand);
+        return result;
+    }
+
+    @Transactional
+    public HandResult settleFold(UUID gameId) {
+        HandLifecycleService.HandSession hand = requireActiveHand(gameId);
+        HandResult result = lifecycleService.resolveFoldAndSettle(hand);
+        finalizeHand(gameId, hand);
+        return result;
+    }
+
+    private void finalizeHand(
+            UUID gameId, HandLifecycleService.HandSession hand
+    ) {
+        if (activeHandStateRepository == null || gameSessionService == null) {
+            throw new IllegalStateException("Active hand persistence is not configured");
+        }
+        UUID sessionId = registry.findSessionId(gameId).orElseThrow(() ->
+                new IllegalStateException("Active hand has no persisted session association"));
+        GameSession gameSession = gameSessionService.find(sessionId)
+                .orElseThrow(() -> new java.util.NoSuchElementException(
+                        "Game session not found: " + sessionId));
+
+        for (PlayerParticipation participant : hand.participants()) {
+            long stack = hand.table().getSeat(participant.getSeatNumber()).getStack();
+            gameSession.getTable().getSeat(participant.getSeatNumber()).restoreStack(stack);
+        }
+
+        long playersWithChips = gameSession.getTable().getOccupiedSeats().stream()
+                .filter(seat -> seat.getStack() > 0)
+                .count();
+        if (playersWithChips >= 2) {
+            gameSession.advanceDealerButton();
+        } else {
+            gameSession.complete();
+        }
+
+        gameSessionService.save(gameSession);
+        activeHandStateRepository.deleteByGameId(gameId);
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            registry.remove(gameId);
+                        }
+                    });
+        } else {
+            registry.remove(gameId);
+        }
     }
 
     private HandLifecycleService.HandSession requireActiveHand(UUID gameId) {
