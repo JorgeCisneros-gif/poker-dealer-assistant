@@ -42,10 +42,14 @@ public class JpaActiveHandStateRepositoryAdapter implements ActiveHandStateRepos
     @Override
     public Optional<HandStateSnapshot> findByGameId(UUID gameId) {
         return repository.findById(gameId).map(entity -> {
-            if (entity.getSchemaVersion() != CURRENT_SCHEMA_VERSION) {
+            int schemaVersion = entity.getSchemaVersion();
+            if (schemaVersion < 1 || schemaVersion > CURRENT_SCHEMA_VERSION) {
                 throw new IllegalStateException("Unsupported active hand snapshot schema version: "
-                        + entity.getSchemaVersion());
+                        + schemaVersion);
             }
+            // Version 1 snapshots were written only at hand startup. Their
+            // missing engine fields can therefore be reconstructed as an
+            // untouched pre-flop round by HandSessionRestorer.
             return objectMapper.treeToValue(entity.getStateJson(), HandStateSnapshot.class);
         });
     }
