@@ -31,6 +31,14 @@ public class PlayerParticipation {
         this.status = Status.ACTIVE;
     }
 
+    public static PlayerParticipation reconstitute(
+            Player player, int seatNumber, Status status
+    ) {
+        PlayerParticipation participation = new PlayerParticipation(player, seatNumber);
+        participation.status = Objects.requireNonNull(status, "Player status cannot be null");
+        return participation;
+    }
+
     public Player getPlayer() {
         return player;
     }
