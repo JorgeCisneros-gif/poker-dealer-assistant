@@ -156,11 +156,16 @@ public class ActiveHandApplicationService {
                         "Persisted active hand not found: " + gameId));
 
         if (registry.find(gameId).isPresent()) {
-            return snapshot;
+            return upgradedSnapshot;
         }
 
         HandLifecycleService.HandSession restored =
                 new HandSessionRestorer().restore(gameSession, snapshot);
+
+        // Rewrite legacy version-1 initial snapshots as complete version-2
+        // checkpoints once the in-memory aggregate has been reconstructed.
+        HandStateSnapshot upgradedSnapshot = snapshotService.snapshot(restored);
+        activeHandStateRepository.save(gameSessionId, upgradedSnapshot);
 
         // Persist the recovered stacks in the session aggregate as well, so
         // subsequent hands start from the exact post-restart chip counts.
