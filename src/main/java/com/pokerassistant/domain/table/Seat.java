@@ -64,6 +64,18 @@ public class Seat {
         this.stack = 0;
     }
 
+    /**
+     * Restores the persisted stack while rebuilding an active hand.
+     * This operation is intended for aggregate reconstitution only.
+     */
+    public void restoreStack(long restoredStack) {
+        if (!isOccupied()) {
+            throw new IllegalStateException("Cannot restore stack on an empty seat");
+        }
+        validateStack(restoredStack);
+        this.stack = restoredStack;
+    }
+
     public void addChips(long amount) {
         if (!isOccupied()) {
             throw new IllegalStateException(
