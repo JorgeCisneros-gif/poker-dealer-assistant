@@ -156,7 +156,7 @@ public class ActiveHandApplicationService {
                         "Persisted active hand not found: " + gameId));
 
         if (registry.find(gameId).isPresent()) {
-            return upgradedSnapshot;
+            return snapshot;
         }
 
         HandLifecycleService.HandSession restored =
@@ -182,7 +182,7 @@ public class ActiveHandApplicationService {
         } else {
             registry.register(gameSessionId, restored);
         }
-        return snapshot;
+        return upgradedSnapshot;
     }
 
     @Transactional
