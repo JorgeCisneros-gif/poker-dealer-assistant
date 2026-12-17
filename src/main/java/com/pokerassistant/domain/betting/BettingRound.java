@@ -875,6 +875,102 @@ public class BettingRound {
         );
     }
 
+    public int getFirstToActSeatNumber() {
+        return firstToActSeatNumber;
+    }
+
+    public Set<Integer> getRaiseRightsSeatNumbers() {
+        return Collections.unmodifiableSet(new LinkedHashSet<>(raiseRights));
+    }
+
+    public Map<Integer, Long> getBetAtLastAction() {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(betAtLastAction));
+    }
+
+    public boolean hasActionStarted() {
+        return actionStarted;
+    }
+
+    /**
+     * Rebuilds a betting round from a durable checkpoint. All references are
+     * resolved against the already reconstructed participants and table seats.
+     */
+    public static BettingRound reconstitute(
+            List<PlayerParticipation> participants,
+            Map<Integer, Seat> seats,
+            BettingStructure structure,
+            long minimumBet,
+            long initialPot,
+            int firstToActSeatNumber,
+            long currentBet,
+            long lastFullRaiseSize,
+            Map<Integer, Long> streetContributions,
+            Map<Integer, Long> betAtLastAction,
+            Set<Integer> pendingSeatNumbers,
+            Set<Integer> raiseRightsSeatNumbers,
+            boolean actionStarted
+    ) {
+        BettingRound round = new BettingRound(
+                participants, seats, structure, minimumBet,
+                initialPot, firstToActSeatNumber
+        );
+        Objects.requireNonNull(streetContributions, "Street contributions cannot be null");
+        Objects.requireNonNull(betAtLastAction, "Last-action bets cannot be null");
+        Objects.requireNonNull(pendingSeatNumbers, "Pending seats cannot be null");
+        Objects.requireNonNull(raiseRightsSeatNumbers, "Raise rights cannot be null");
+
+        if (currentBet < 0 || lastFullRaiseSize <= 0) {
+            throw new IllegalArgumentException("Invalid betting round amounts");
+        }
+        if (!round.participantsBySeat.keySet().containsAll(streetContributions.keySet())
+                || !round.participantsBySeat.keySet().containsAll(betAtLastAction.keySet())
+                || !round.participantsBySeat.keySet().containsAll(pendingSeatNumbers)
+                || !round.participantsBySeat.keySet().containsAll(raiseRightsSeatNumbers)) {
+            throw new IllegalArgumentException("Checkpoint references an unknown seat");
+        }
+        for (Map.Entry<Integer, Long> entry : streetContributions.entrySet()) {
+            if (entry.getValue() == null || entry.getValue() < 0) {
+                throw new IllegalArgumentException("Invalid street contribution");
+            }
+            round.streetContributions.put(entry.getKey(), entry.getValue());
+        }
+        long maximumContribution = round.streetContributions.values()
+                .stream().mapToLong(Long::longValue).max().orElse(0L);
+        if (currentBet != maximumContribution) {
+            throw new IllegalArgumentException("Current bet does not match street contributions");
+        }
+        for (Map.Entry<Integer, Long> entry : betAtLastAction.entrySet()) {
+            if (entry.getValue() == null || entry.getValue() < 0
+                    || entry.getValue() > currentBet) {
+                throw new IllegalArgumentException("Invalid bet-at-last-action value");
+            }
+            round.betAtLastAction.put(entry.getKey(), entry.getValue());
+        }
+        for (int seatNumber : pendingSeatNumbers) {
+            PlayerParticipation participant = round.participantsBySeat.get(seatNumber);
+            if (!participant.isActive() || round.seats.get(seatNumber).getStack() <= 0) {
+                throw new IllegalArgumentException("Pending player cannot act at seat " + seatNumber);
+            }
+        }
+        for (int seatNumber : raiseRightsSeatNumbers) {
+            PlayerParticipation participant = round.participantsBySeat.get(seatNumber);
+            if (!participant.isActive() || round.seats.get(seatNumber).getStack() <= 0) {
+                throw new IllegalArgumentException("Raise right assigned to ineligible seat " + seatNumber);
+            }
+        }
+        if (!actionStarted && !betAtLastAction.isEmpty()) {
+            throw new IllegalArgumentException("A round without actions cannot contain action history");
+        }
+        round.currentBet = currentBet;
+        round.lastFullRaiseSize = lastFullRaiseSize;
+        round.pendingPlayers.clear();
+        round.pendingPlayers.addAll(pendingSeatNumbers);
+        round.raiseRights.clear();
+        round.raiseRights.addAll(raiseRightsSeatNumbers);
+        round.actionStarted = actionStarted;
+        return round;
+    }
+
     public Set<Integer> getPendingSeatNumbers() {
         return Collections.unmodifiableSet(
                 new LinkedHashSet<>(pendingPlayers)
