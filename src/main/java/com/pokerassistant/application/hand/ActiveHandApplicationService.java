@@ -123,6 +123,57 @@ public class ActiveHandApplicationService {
         return snapshot;
     }
 
+    /**
+     * Restores the current hand after an application restart. The persisted
+     * snapshot is authoritative for stacks and betting state; the session
+     * supplies stable player identities and table configuration.
+     */
+    @Transactional
+    public HandStateSnapshot restoreHand(UUID gameSessionId) {
+        Objects.requireNonNull(gameSessionId, "Game session ID cannot be null");
+        if (gameSessionService == null || activeHandStateRepository == null) {
+            throw new IllegalStateException(
+                    "Game session and active hand persistence must be configured"
+            );
+        }
+
+        GameSession gameSession = gameSessionService.find(gameSessionId)
+                .orElseThrow(() -> new java.util.NoSuchElementException(
+                        "Game session not found: " + gameSessionId));
+        UUID gameId = gameSession.getCurrentHandId();
+        if (gameId == null) {
+            throw new IllegalStateException("Game session has no hand to restore");
+        }
+
+        HandStateSnapshot snapshot = activeHandStateRepository.findByGameId(gameId)
+                .orElseThrow(() -> new java.util.NoSuchElementException(
+                        "Persisted active hand not found: " + gameId));
+
+        if (registry.find(gameId).isPresent()) {
+            return snapshot;
+        }
+
+        HandLifecycleService.HandSession restored =
+                new HandSessionRestorer().restore(gameSession, snapshot);
+
+        // Persist the recovered stacks in the session aggregate as well, so
+        // subsequent hands start from the exact post-restart chip counts.
+        gameSessionService.save(gameSession);
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            registry.register(restored);
+                        }
+                    });
+        } else {
+            registry.register(restored);
+        }
+        return snapshot;
+    }
+
     public Optional<HandStateSnapshot> findPersistedSnapshot(UUID gameId) {
         if (activeHandStateRepository == null) {
             throw new IllegalStateException("Active hand snapshot persistence is not configured");
