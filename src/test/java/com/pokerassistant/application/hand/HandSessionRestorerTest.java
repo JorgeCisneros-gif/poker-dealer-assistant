@@ -78,6 +78,62 @@ class HandSessionRestorerTest {
                 .isEqualTo(original.contributionTracker().getContributions());
     }
 
+    @Test
+    void shouldRestoreLegacyInitialPreFlopSnapshotByInferringPositions() {
+        PokerTable originalTable = new PokerTable(6);
+        originalTable.seatPlayer(1, new Player("Player 1"), 100);
+        originalTable.seatPlayer(2, new Player("Player 2"), 100);
+        originalTable.seatPlayer(3, new Player("Player 3"), 100);
+        originalTable.seatPlayer(4, new Player("Player 4"), 100);
+        originalTable.setDealerButton(1);
+
+        HandLifecycleService.HandSession original = new HandLifecycleService().startHand(
+                1, originalTable, new BlindStructure(5, 10, 0),
+                BettingRound.BettingStructure.NO_LIMIT, 10
+        );
+        HandStateSnapshot current = new HandStateSnapshotService().snapshot(original);
+
+        // Simulate the JSON shape stored by schema version 1: no engine
+        // checkpoint fields or persisted blind/action positions.
+        HandStateSnapshot legacy = new HandStateSnapshot(
+                current.gameId(), current.handNumber(), current.stage(),
+                current.dealerButtonSeatNumber(), current.communityCards(),
+                current.players(), current.pots(), current.refunds(),
+                current.totalContributions(), current.totalPotAmount(),
+                current.totalRefundAmount(), current.bettingStructure(),
+                current.currentBet(), current.minimumBet(), current.lastFullRaiseSize(),
+                current.pendingSeatNumbers(), 0, 0, null, null, null,
+                false, 0, 0, 0, 0
+        );
+
+        PokerTable reloadedTable = new PokerTable(
+                originalTable.getId(), originalTable.getCapacity()
+        );
+        for (int seatNumber = 1; seatNumber <= 4; seatNumber++) {
+            Player originalPlayer = originalTable.getSeat(seatNumber).getPlayer();
+            reloadedTable.seatPlayer(
+                    seatNumber,
+                    new Player(originalPlayer.getId(), originalPlayer.getName()),
+                    originalTable.getSeat(seatNumber).getStack()
+            );
+        }
+        reloadedTable.setDealerButton(1);
+        GameSession persistedSession = GameSession.reconstitute(
+                UUID.randomUUID(), reloadedTable, new BlindStructure(5, 10, 0),
+                BettingRound.BettingStructure.NO_LIMIT, 10,
+                1, legacy.gameId(), GameSession.Status.ACTIVE
+        );
+
+        HandLifecycleService.HandSession restored =
+                new HandSessionRestorer().restore(persistedSession, legacy);
+
+        assertThat(legacy.isRestorableCheckpoint()).isTrue();
+        assertThat(restored.currentBettingRound().getCurrentPlayer().getSeatNumber())
+                .isEqualTo(4);
+        assertThat(restored.setup().positions().smallBlindSeatNumber()).isEqualTo(2);
+        assertThat(restored.setup().positions().bigBlindSeatNumber()).isEqualTo(3);
+    }
+
     private PokerTable createTable() {
         PokerTable table = new PokerTable(6);
         table.seatPlayer(1, new Player("Player 1"), 100);
