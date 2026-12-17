@@ -51,6 +51,41 @@ public class Game {
         this.communityCards = new ArrayList<>();
     }
 
+    public static Game reconstitute(
+            UUID id, long handNumber, Stage stage,
+            List<Card> communityCards,
+            List<PlayerParticipation> participants
+    ) {
+        Objects.requireNonNull(stage, "Game stage cannot be null");
+        Objects.requireNonNull(communityCards, "Community cards cannot be null");
+        Objects.requireNonNull(participants, "Participants cannot be null");
+
+        Game game = new Game(id, handNumber);
+        for (PlayerParticipation participant : participants) {
+            game.addParticipant(participant);
+        }
+
+        int cardCount = communityCards.size();
+        boolean validCount = switch (stage) {
+            case PRE_FLOP -> cardCount == 0;
+            case FLOP -> cardCount == 3;
+            case TURN -> cardCount == 4;
+            case RIVER, SHOWDOWN -> cardCount == 5;
+            case COMPLETED -> cardCount == 0 || cardCount == 3
+                    || cardCount == 4 || cardCount == 5;
+        };
+        if (!validCount) {
+            throw new IllegalArgumentException(
+                    "Community card count does not match game stage " + stage
+            );
+        }
+
+        game.validateNewCards(communityCards);
+        game.communityCards.addAll(communityCards);
+        game.stage = stage;
+        return game;
+    }
+
     public UUID getId() {
         return id;
     }
