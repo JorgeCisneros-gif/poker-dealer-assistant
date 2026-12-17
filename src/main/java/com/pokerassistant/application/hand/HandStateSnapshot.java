@@ -35,7 +35,11 @@ public record HandStateSnapshot(
         Map<Integer, Long> streetContributions,
         Map<Integer, Long> betAtLastAction,
         Set<Integer> raiseRightsSeatNumbers,
-        boolean actionStarted
+        boolean actionStarted,
+        int smallBlindSeatNumber,
+        int bigBlindSeatNumber,
+        int firstToActPreFlopSeatNumber,
+        int firstToActPostFlopSeatNumber
 ) {
 
     public HandStateSnapshot {
@@ -44,7 +48,9 @@ public record HandStateSnapshot(
         Objects.requireNonNull(bettingStructure, "Betting structure cannot be null");
 
         if (handNumber <= 0 || dealerButtonSeatNumber <= 0
-                || firstToActSeatNumber <= 0) {
+                || firstToActSeatNumber <= 0 || smallBlindSeatNumber <= 0
+                || bigBlindSeatNumber <= 0 || firstToActPreFlopSeatNumber <= 0
+                || firstToActPostFlopSeatNumber <= 0) {
             throw new IllegalArgumentException("Invalid hand number or seat position");
         }
 
@@ -80,7 +86,8 @@ public record HandStateSnapshot(
                 pots, refunds, totalContributions, totalPotAmount, totalRefundAmount,
                 bettingStructure, currentBet, minimumBet, lastFullRaiseSize,
                 pendingSeatNumbers, 0, dealerButtonSeatNumber, Map.of(), Map.of(),
-                Set.of(), false);
+                Set.of(), false, dealerButtonSeatNumber, dealerButtonSeatNumber,
+                dealerButtonSeatNumber, dealerButtonSeatNumber);
     }
 
     private static Map<Integer, Long> immutableMap(Map<Integer, Long> source) {
