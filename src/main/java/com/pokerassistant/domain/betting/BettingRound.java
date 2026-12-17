@@ -48,6 +48,19 @@ public class BettingRound {
             long initialPot,
             int firstToActSeatNumber
     ) {
+        this(participants, seats, structure, minimumBet, initialPot,
+                firstToActSeatNumber, false);
+    }
+
+    private BettingRound(
+            List<PlayerParticipation> participants,
+            Map<Integer, Seat> seats,
+            BettingStructure structure,
+            long minimumBet,
+            long initialPot,
+            int firstToActSeatNumber,
+            boolean allowNoPendingPlayers
+    ) {
         Objects.requireNonNull(participants, "Participants cannot be null");
         Objects.requireNonNull(seats, "Seats cannot be null");
 
@@ -156,7 +169,7 @@ public class BettingRound {
             }
         }
 
-        if (pendingPlayers.isEmpty()) {
+        if (pendingPlayers.isEmpty() && !allowNoPendingPlayers) {
             throw new IllegalArgumentException(
                     "At least one participant must have chips to act"
             );
@@ -912,7 +925,7 @@ public class BettingRound {
     ) {
         BettingRound round = new BettingRound(
                 participants, seats, structure, minimumBet,
-                initialPot, firstToActSeatNumber
+                initialPot, firstToActSeatNumber, true
         );
         Objects.requireNonNull(streetContributions, "Street contributions cannot be null");
         Objects.requireNonNull(betAtLastAction, "Last-action bets cannot be null");
