@@ -89,6 +89,41 @@ public class BettingStreetManager {
         contributionTracker.registerRound(currentRound);
     }
 
+    /**
+     * Rebuilds the street manager around a restored round and cumulative
+     * hand contributions. The initial constructor registration is discarded
+     * so the current street is not counted twice.
+     */
+    public BettingStreetManager(
+            HandSetupService.HandSetup handSetup,
+            PokerTable table,
+            BettingRound.BettingStructure bettingStructure,
+            long minimumBet,
+            HandContributionTracker contributionTracker,
+            Map<Integer, Long> cumulativeContributions
+    ) {
+        this(handSetup, table, bettingStructure, minimumBet, contributionTracker);
+        Objects.requireNonNull(cumulativeContributions, "Cumulative contributions cannot be null");
+        contributionTracker.clear();
+        cumulativeContributions.forEach((seatNumber, amount) -> {
+            if (seatNumber == null || amount == null || amount < 0) {
+                throw new IllegalArgumentException("Invalid cumulative contribution");
+            }
+            if (amount > 0) {
+                contributionTracker.registerContribution(seatNumber, amount);
+            }
+        });
+        Map<Integer, Long> currentStreet = currentRound.getStreetContributions();
+        for (Map.Entry<Integer, Long> entry : currentStreet.entrySet()) {
+            long cumulative = contributionTracker.getContribution(entry.getKey());
+            if (cumulative < entry.getValue()) {
+                throw new IllegalArgumentException(
+                        "Cumulative contribution is below current street contribution"
+                );
+            }
+        }
+    }
+
     public BettingRound getCurrentRound() {
         return currentRound;
     }
