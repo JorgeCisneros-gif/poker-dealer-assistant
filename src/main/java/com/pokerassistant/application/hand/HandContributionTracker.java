@@ -66,6 +66,20 @@ public class HandContributionTracker {
         );
     }
 
+    public static HandContributionTracker reconstitute(Map<Integer, Long> contributions) {
+        Objects.requireNonNull(contributions, "Contributions cannot be null");
+        HandContributionTracker tracker = new HandContributionTracker();
+        contributions.forEach((seatNumber, amount) -> {
+            if (seatNumber == null || seatNumber <= 0 || amount == null || amount < 0) {
+                throw new IllegalArgumentException("Invalid persisted contribution");
+            }
+            if (amount > 0) {
+                tracker.contributionsBySeat.put(seatNumber, amount);
+            }
+        });
+        return tracker;
+    }
+
     public void clear() {
         contributionsBySeat.clear();
     }
