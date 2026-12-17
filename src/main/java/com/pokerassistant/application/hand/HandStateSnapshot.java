@@ -1,4 +1,3 @@
-
 package com.pokerassistant.application.hand;
 
 import com.pokerassistant.domain.betting.BettingRound;
@@ -30,44 +29,73 @@ public record HandStateSnapshot(
         long currentBet,
         long minimumBet,
         long lastFullRaiseSize,
-        Set<Integer> pendingSeatNumbers
+        Set<Integer> pendingSeatNumbers,
+        long initialPot,
+        int firstToActSeatNumber,
+        Map<Integer, Long> streetContributions,
+        Map<Integer, Long> betAtLastAction,
+        Set<Integer> raiseRightsSeatNumbers,
+        boolean actionStarted
 ) {
 
     public HandStateSnapshot {
         Objects.requireNonNull(gameId, "Game ID cannot be null");
         Objects.requireNonNull(stage, "Game stage cannot be null");
-        Objects.requireNonNull(
-                bettingStructure,
-                "Betting structure cannot be null"
-        );
+        Objects.requireNonNull(bettingStructure, "Betting structure cannot be null");
 
-        if (handNumber <= 0 || dealerButtonSeatNumber <= 0) {
-            throw new IllegalArgumentException(
-                    "Invalid hand number or dealer button"
-            );
+        if (handNumber <= 0 || dealerButtonSeatNumber <= 0
+                || firstToActSeatNumber <= 0) {
+            throw new IllegalArgumentException("Invalid hand number or seat position");
         }
 
         communityCards = List.copyOf(communityCards);
         players = List.copyOf(players);
         pots = List.copyOf(pots);
+        refunds = immutableMap(refunds);
+        pendingSeatNumbers = immutableSet(pendingSeatNumbers);
+        streetContributions = immutableMap(streetContributions);
+        betAtLastAction = immutableMap(betAtLastAction);
+        raiseRightsSeatNumbers = immutableSet(raiseRightsSeatNumbers);
 
-        refunds = Collections.unmodifiableMap(
-                new LinkedHashMap<>(refunds)
-        );
-
-        pendingSeatNumbers = Collections.unmodifiableSet(
-                new LinkedHashSet<>(pendingSeatNumbers)
-        );
-
-        if (totalContributions < 0
-                || totalPotAmount < 0
-                || totalRefundAmount < 0
-                || currentBet < 0
-                || minimumBet < 0
-                || lastFullRaiseSize < 0) {
-            throw new IllegalArgumentException(
-                    "Snapshot amounts cannot be negative"
-            );
+        if (totalContributions < 0 || totalPotAmount < 0 || totalRefundAmount < 0
+                || currentBet < 0 || minimumBet <= 0 || lastFullRaiseSize <= 0
+                || initialPot < 0) {
+            throw new IllegalArgumentException("Snapshot amounts are invalid");
         }
+    }
+
+    /**
+     * Compatibility constructor for existing tests and callers that build
+     * display-only snapshots. Such snapshots are not sufficient for recovery.
+     */
+    public HandStateSnapshot(
+            UUID gameId, long handNumber, Game.Stage stage, int dealerButtonSeatNumber,
+            List<Card> communityCards, List<PlayerHandSnapshot> players, List<PotSnapshot> pots,
+            Map<Integer, Long> refunds, long totalContributions, long totalPotAmount,
+            long totalRefundAmount, BettingRound.BettingStructure bettingStructure,
+            long currentBet, long minimumBet, long lastFullRaiseSize,
+            Set<Integer> pendingSeatNumbers
+    ) {
+        this(gameId, handNumber, stage, dealerButtonSeatNumber, communityCards, players,
+                pots, refunds, totalContributions, totalPotAmount, totalRefundAmount,
+                bettingStructure, currentBet, minimumBet, lastFullRaiseSize,
+                pendingSeatNumbers, 0, dealerButtonSeatNumber, Map.of(), Map.of(),
+                Set.of(), false);
+    }
+
+    private static Map<Integer, Long> immutableMap(Map<Integer, Long> source) {
+        Objects.requireNonNull(source, "Snapshot map cannot be null");
+        return Collections.unmodifiableMap(new LinkedHashMap<>(source));
+    }
+
+    private static Set<Integer> immutableSet(Set<Integer> source) {
+        Objects.requireNonNull(source, "Snapshot set cannot be null");
+        return Collections.unmodifiableSet(new LinkedHashSet<>(source));
+    }
+
+    public boolean isRestorableCheckpoint() {
+        return initialPot >= 0 && firstToActSeatNumber > 0
+                && streetContributions.size() == players.size()
+                && (actionStarted || betAtLastAction.isEmpty());
     }
 }
