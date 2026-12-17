@@ -54,7 +54,8 @@ public class ActiveHandSessionRegistry {
 
     public boolean remove(UUID gameId) {
         Objects.requireNonNull(gameId, "Game ID cannot be null");
-        sessionIdsByGame.remove(gameId);\n        return sessions.remove(gameId) != null;
+        sessionIdsByGame.remove(gameId);
+        return sessions.remove(gameId) != null;
     }
 
     public int size() {
