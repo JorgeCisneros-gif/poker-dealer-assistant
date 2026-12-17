@@ -77,7 +77,13 @@ public class HandStateSnapshotService {
                 bettingRound.getCurrentBet(),
                 bettingRound.getMinimumBet(),
                 bettingRound.getLastFullRaiseSize(),
-                bettingRound.getPendingSeatNumbers()
+                bettingRound.getPendingSeatNumbers(),
+                bettingRound.getInitialPot(),
+                bettingRound.getFirstToActSeatNumber(),
+                bettingRound.getStreetContributions(),
+                bettingRound.getBetAtLastAction(),
+                bettingRound.getRaiseRightsSeatNumbers(),
+                bettingRound.hasActionStarted()
         );
     }
 
