@@ -114,11 +114,11 @@ public class ActiveHandApplicationService {
                     new TransactionSynchronization() {
                         @Override
                         public void afterCommit() {
-                            registry.register(hand);
+                            registry.register(gameSessionId, hand);
                         }
                     });
         } else {
-            registry.register(hand);
+            registry.register(gameSessionId, hand);
         }
         return snapshot;
     }
@@ -165,11 +165,11 @@ public class ActiveHandApplicationService {
                     new TransactionSynchronization() {
                         @Override
                         public void afterCommit() {
-                            registry.register(restored);
+                            registry.register(gameSessionId, restored);
                         }
                     });
         } else {
-            registry.register(restored);
+            registry.register(gameSessionId, restored);
         }
         return snapshot;
     }
