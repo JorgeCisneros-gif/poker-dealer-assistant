@@ -116,6 +116,16 @@ public class HandSessionRestorer {
                 snapshot.actionStarted()
         );
 
+        long currentStreetTotal = snapshot.streetContributions().values().stream()
+                .mapToLong(Long::longValue)
+                .reduce(0L, Math::addExact);
+        long reconstructedTotal = Math.addExact(snapshot.initialPot(), currentStreetTotal);
+        if (reconstructedTotal != snapshot.totalContributions()) {
+            throw new IllegalStateException(
+                    "Initial pot and current street contributions do not match total contributions"
+            );
+        }
+
         Map<Integer, Long> cumulativeContributions = new LinkedHashMap<>();
         snapshot.players().forEach(player ->
                 cumulativeContributions.put(
