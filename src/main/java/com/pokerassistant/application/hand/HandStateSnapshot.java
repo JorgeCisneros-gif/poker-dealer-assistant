@@ -48,9 +48,9 @@ public record HandStateSnapshot(
         Objects.requireNonNull(bettingStructure, "Betting structure cannot be null");
 
         if (handNumber <= 0 || dealerButtonSeatNumber <= 0
-                || firstToActSeatNumber <= 0 || smallBlindSeatNumber <= 0
-                || bigBlindSeatNumber <= 0 || firstToActPreFlopSeatNumber <= 0
-                || firstToActPostFlopSeatNumber <= 0) {
+                || firstToActSeatNumber < 0 || smallBlindSeatNumber < 0
+                || bigBlindSeatNumber < 0 || firstToActPreFlopSeatNumber < 0
+                || firstToActPostFlopSeatNumber < 0) {
             throw new IllegalArgumentException("Invalid hand number or seat position");
         }
 
@@ -59,6 +59,24 @@ public record HandStateSnapshot(
         pots = List.copyOf(pots);
         refunds = immutableMap(refunds);
         pendingSeatNumbers = immutableSet(pendingSeatNumbers);
+        if (streetContributions == null) {
+            Map<Integer, Long> legacyStreet = new LinkedHashMap<>();
+            players.forEach(player -> legacyStreet.put(
+                    player.seatNumber(), player.streetContribution()));
+            streetContributions = legacyStreet;
+        }
+        if (betAtLastAction == null) {
+            betAtLastAction = Map.of();
+        }
+        if (raiseRightsSeatNumbers == null) {
+            Set<Integer> legacyRaiseRights = new LinkedHashSet<>();
+            players.stream()
+                    .filter(player -> player.status()
+                            == com.pokerassistant.domain.player.PlayerParticipation.Status.ACTIVE)
+                    .filter(player -> player.stack() > 0)
+                    .forEach(player -> legacyRaiseRights.add(player.seatNumber()));
+            raiseRightsSeatNumbers = legacyRaiseRights;
+        }
         streetContributions = immutableMap(streetContributions);
         betAtLastAction = immutableMap(betAtLastAction);
         raiseRightsSeatNumbers = immutableSet(raiseRightsSeatNumbers);
@@ -101,8 +119,16 @@ public record HandStateSnapshot(
     }
 
     public boolean isRestorableCheckpoint() {
-        return initialPot >= 0 && firstToActSeatNumber > 0
+        boolean completeCheckpoint = firstToActSeatNumber > 0
+                && smallBlindSeatNumber > 0 && bigBlindSeatNumber > 0
+                && firstToActPreFlopSeatNumber > 0
+                && firstToActPostFlopSeatNumber > 0;
+        boolean legacyInitialPreFlop = stage == Game.Stage.PRE_FLOP
+                && firstToActSeatNumber == 0 && initialPot == 0
+                && !actionStarted && betAtLastAction.isEmpty();
+        return initialPot >= 0
                 && streetContributions.size() == players.size()
+                && (completeCheckpoint || legacyInitialPreFlop)
                 && (actionStarted || betAtLastAction.isEmpty());
     }
 }
