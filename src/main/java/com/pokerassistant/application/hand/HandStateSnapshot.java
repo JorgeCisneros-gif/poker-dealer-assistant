@@ -30,22 +30,35 @@ public record HandStateSnapshot(
         long minimumBet,
         long lastFullRaiseSize,
         Set<Integer> pendingSeatNumbers,
-        long initialPot,
-        int firstToActSeatNumber,
+        Long initialPot,
+        Integer firstToActSeatNumber,
         Map<Integer, Long> streetContributions,
         Map<Integer, Long> betAtLastAction,
         Set<Integer> raiseRightsSeatNumbers,
-        boolean actionStarted,
-        int smallBlindSeatNumber,
-        int bigBlindSeatNumber,
-        int firstToActPreFlopSeatNumber,
-        int firstToActPostFlopSeatNumber
+        Boolean actionStarted,
+        Integer smallBlindSeatNumber,
+        Integer bigBlindSeatNumber,
+        Integer firstToActPreFlopSeatNumber,
+        Integer firstToActPostFlopSeatNumber
 ) {
 
     public HandStateSnapshot {
         Objects.requireNonNull(gameId, "Game ID cannot be null");
         Objects.requireNonNull(stage, "Game stage cannot be null");
         Objects.requireNonNull(bettingStructure, "Betting structure cannot be null");
+
+        // Version-1 JSONB snapshots predate these checkpoint fields. Use nullable
+        // record components so Jackson can deserialize absent fields, then normalize
+        // them to the legacy initial-hand defaults before validation/restoration.
+        initialPot = initialPot == null ? 0L : initialPot;
+        firstToActSeatNumber = firstToActSeatNumber == null ? 0 : firstToActSeatNumber;
+        actionStarted = Boolean.TRUE.equals(actionStarted);
+        smallBlindSeatNumber = smallBlindSeatNumber == null ? 0 : smallBlindSeatNumber;
+        bigBlindSeatNumber = bigBlindSeatNumber == null ? 0 : bigBlindSeatNumber;
+        firstToActPreFlopSeatNumber = firstToActPreFlopSeatNumber == null
+                ? 0 : firstToActPreFlopSeatNumber;
+        firstToActPostFlopSeatNumber = firstToActPostFlopSeatNumber == null
+                ? 0 : firstToActPostFlopSeatNumber;
 
         if (handNumber <= 0 || dealerButtonSeatNumber <= 0
                 || firstToActSeatNumber < 0 || smallBlindSeatNumber < 0
