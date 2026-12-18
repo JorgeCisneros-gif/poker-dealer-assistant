@@ -116,7 +116,7 @@ public record HandStateSnapshot(
         this(gameId, handNumber, stage, dealerButtonSeatNumber, communityCards, players,
                 pots, refunds, totalContributions, totalPotAmount, totalRefundAmount,
                 bettingStructure, currentBet, minimumBet, lastFullRaiseSize,
-                pendingSeatNumbers, 0, dealerButtonSeatNumber, Map.of(), Map.of(),
+                pendingSeatNumbers, 0L, dealerButtonSeatNumber, Map.of(), Map.of(),
                 Set.of(), false, dealerButtonSeatNumber, dealerButtonSeatNumber,
                 dealerButtonSeatNumber, dealerButtonSeatNumber);
     }
