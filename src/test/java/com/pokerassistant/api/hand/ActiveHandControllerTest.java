@@ -143,4 +143,19 @@ class ActiveHandControllerTest {
                                 """))
                 .andExpect(status().isConflict());
     }
+
+    @Test
+    void shouldAllowEmptyCommunityCardListWhenEnteringShowdown() throws Exception {
+        UUID sessionId = UUID.randomUUID();
+        when(service.advanceForSession(eq(sessionId), eq(List.of()))).thenReturn(null);
+
+        mockMvc.perform(post("/api/v1/sessions/{sessionId}/hands/advance", sessionId)
+                        .contentType("application/json")
+                        .content("""
+                                {"communityCards": []}
+                                """))
+                .andExpect(status().isOk());
+
+        verify(service).advanceForSession(sessionId, List.of());
+    }
 }
