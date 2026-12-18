@@ -268,6 +268,57 @@ public class ActiveHandApplicationService {
         }
     }
 
+    /**
+     * Session-oriented entry point used by the REST API. The session ID is
+     * resolved to its current hand ID before applying the requested action.
+     */
+    @Transactional
+    public HandStateSnapshot applyBettingActionForSession(
+            UUID sessionId, int seatNumber, BettingAction action, long amount
+    ) {
+        UUID gameId = requireCurrentGameId(sessionId);
+        return applyBettingAction(gameId, seatNumber, action, amount);
+    }
+
+    @Transactional
+    public HandStateSnapshot advanceForSession(
+            UUID sessionId, List<Card> communityCards
+    ) {
+        UUID gameId = requireCurrentGameId(sessionId);
+        return advance(gameId, communityCards);
+    }
+
+    @Transactional
+    public HandResult settleShowdownForSession(
+            UUID sessionId, Map<Integer, List<Card>> revealedHoleCards
+    ) {
+        UUID gameId = requireCurrentGameId(sessionId);
+        return settleShowdown(gameId, revealedHoleCards);
+    }
+
+    @Transactional
+    public HandResult settleFoldForSession(UUID sessionId) {
+        UUID gameId = requireCurrentGameId(sessionId);
+        return settleFold(gameId);
+    }
+
+    private UUID requireCurrentGameId(UUID sessionId) {
+        Objects.requireNonNull(sessionId, "Session ID cannot be null");
+        if (gameSessionService == null) {
+            throw new IllegalStateException("Game session persistence is not configured");
+        }
+
+        GameSession gameSession = gameSessionService.find(sessionId)
+                .orElseThrow(() -> new java.util.NoSuchElementException(
+                        "Game session not found: " + sessionId));
+
+        UUID gameId = gameSession.getCurrentHandId();
+        if (gameId == null) {
+            throw new IllegalStateException("Game session has no active hand");
+        }
+        return gameId;
+    }
+
     private HandLifecycleService.HandSession requireActiveHand(UUID gameId) {
         Objects.requireNonNull(gameId, "Game ID cannot be null");
         return registry.find(gameId).orElseThrow(() ->
