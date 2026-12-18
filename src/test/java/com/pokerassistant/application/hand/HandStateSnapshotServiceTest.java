@@ -90,6 +90,33 @@ class HandStateSnapshotServiceTest {
     }
 
     @Test
+    void shouldNormalizeMissingFieldsFromLegacyVersionOneSnapshot() {
+        HandStateSnapshot current = snapshotService.snapshot(startHand(createTable()));
+
+        HandStateSnapshot legacy = new HandStateSnapshot(
+                current.gameId(), current.handNumber(), current.stage(),
+                current.dealerButtonSeatNumber(), current.communityCards(),
+                current.players(), current.pots(), current.refunds(),
+                current.totalContributions(), current.totalPotAmount(),
+                current.totalRefundAmount(), current.bettingStructure(),
+                current.currentBet(), current.minimumBet(), current.lastFullRaiseSize(),
+                current.pendingSeatNumbers(), null, null, current.streetContributions(),
+                null, null, null, null, null, null, null
+        );
+
+        assertThat(legacy.initialPot()).isZero();
+        assertThat(legacy.firstToActSeatNumber()).isZero();
+        assertThat(legacy.actionStarted()).isFalse();
+        assertThat(legacy.smallBlindSeatNumber()).isZero();
+        assertThat(legacy.bigBlindSeatNumber()).isZero();
+        assertThat(legacy.firstToActPreFlopSeatNumber()).isZero();
+        assertThat(legacy.firstToActPostFlopSeatNumber()).isZero();
+        assertThat(legacy.betAtLastAction()).isEmpty();
+        assertThat(legacy.raiseRightsSeatNumbers()).containsExactlyInAnyOrder(1, 2);
+        assertThat(legacy.isRestorableCheckpoint()).isTrue();
+    }
+
+    @Test
     void shouldKeepSnapshotCollectionsImmutable() {
         PokerTable table = createTable();
         HandLifecycleService.HandSession session = startHand(table);
