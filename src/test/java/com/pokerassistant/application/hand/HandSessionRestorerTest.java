@@ -102,7 +102,7 @@ class HandSessionRestorerTest {
                 current.totalContributions(), current.totalPotAmount(),
                 current.totalRefundAmount(), current.bettingStructure(),
                 current.currentBet(), current.minimumBet(), current.lastFullRaiseSize(),
-                current.pendingSeatNumbers(), 0, 0, null, null, null,
+                current.pendingSeatNumbers(), 0L, 0, null, null, null,
                 false, 0, 0, 0, 0
         );
 
